@@ -6,6 +6,36 @@
 
 using esphome::tclac::StatusFrame;
 
+static void test_setpoints() {
+    using esphome::tclac::normalize_setpoint;
+    using esphome::tclac::encode_setpoint;
+    uint8_t command[38]{};
+    uint8_t frame[61]{};
+    const StatusFrame status(frame);
+    command[11] = 0x08;  // Horizontal swing stays on across changes.
+    for (int twice = 32; twice <= 62; ++twice) {
+        const float target = twice * 0.5f;
+        encode_setpoint(command, normalize_setpoint(target, true));
+        assert(command[9] == 31 - twice / 2);
+        assert(command[11] == (twice % 2 ? 0x0A : 0x08));
+        frame[8] = 0xD0 | (twice / 2 - 16);
+        frame[9] = 0x04 | (twice % 2 ? 0x02 : 0);
+        assert(status.target_temperature(true) == target);
+        assert(status.target_temperature(false) == twice / 2);
+    }
+    frame[8] = 0xDF;
+    frame[9] = 0x02;
+    assert(status.target_temperature(true) == 31.0f);  // Respect the component's upper bound.
+    frame[8] = 0xD5;
+    frame[10] = 0x80;  // Not the Celsius encoding.
+    assert(status.target_temperature(true) == 21.0f);
+    assert(normalize_setpoint(21.5f, false) == 21.0f);
+    assert(normalize_setpoint(21.49f, true) == 21.5f);
+    assert(normalize_setpoint(NAN, true) == 24.0f);
+    assert(normalize_setpoint(31.5f, true) == 24.0f);
+    assert(normalize_setpoint(15.5f, true) == 24.0f);
+}
+
 static void test_idle_capture() {
     // TAC-09CHSD/TPG11, off for 2–3 hours. Both axes reported fixed center.
     const uint8_t frame[] = {
@@ -121,6 +151,7 @@ static void test_error_codes() {
 }
 
 int main() {
+    test_setpoints();
     test_defrost_candidate();
     test_feature_flags();
     test_error_codes();

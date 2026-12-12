@@ -40,7 +40,7 @@ FINAL_VALIDATE_SCHEMA = uart.final_validate_device_schema(
 
 TCLAC_MIN_TEMPERATURE = 16.0
 TCLAC_MAX_TEMPERATURE = 31.0
-TCLAC_TARGET_TEMPERATURE_STEP = 1.0
+CONF_HALF_DEGREE_SETPOINTS = "half_degree_setpoints"
 TCLAC_CURRENT_TEMPERATURE_STEP = 0.1
 
 CONF_DISPLAY = "show_display"
@@ -157,40 +157,24 @@ HORIZONTAL_SWING_DIRECTION_OPTIONS = {
 
 
 def validate_visual(config):
-    if CONF_VISUAL in config:
-        visual_config = config[CONF_VISUAL]
-        if CONF_MIN_TEMPERATURE in visual_config:
-            min_temp = visual_config[CONF_MIN_TEMPERATURE]
-            if min_temp < TCLAC_MIN_TEMPERATURE:
-                raise cv.Invalid(f"min_temperature {min_temp} is below AC minimum {TCLAC_MIN_TEMPERATURE}")
-        else:
-            config[CONF_VISUAL][CONF_MIN_TEMPERATURE] = TCLAC_MIN_TEMPERATURE
-        if CONF_MAX_TEMPERATURE in visual_config:
-            max_temp = visual_config[CONF_MAX_TEMPERATURE]
-            if max_temp > TCLAC_MAX_TEMPERATURE:
-                raise cv.Invalid(f"max_temperature {max_temp} exceeds AC maximum {TCLAC_MAX_TEMPERATURE}")
-        else:
-            config[CONF_VISUAL][CONF_MAX_TEMPERATURE] = TCLAC_MAX_TEMPERATURE
-        if CONF_TEMPERATURE_STEP not in visual_config:
-            config[CONF_VISUAL][CONF_TEMPERATURE_STEP] = {
-                CONF_TARGET_TEMPERATURE: TCLAC_TARGET_TEMPERATURE_STEP,
-                CONF_CURRENT_TEMPERATURE: TCLAC_CURRENT_TEMPERATURE_STEP,
-            }
-    else:
-        config[CONF_VISUAL] = {
-            CONF_MIN_TEMPERATURE: TCLAC_MIN_TEMPERATURE,
-            CONF_MAX_TEMPERATURE: TCLAC_MAX_TEMPERATURE,
-            CONF_TEMPERATURE_STEP: {
-                CONF_TARGET_TEMPERATURE: TCLAC_TARGET_TEMPERATURE_STEP,
-                CONF_CURRENT_TEMPERATURE: TCLAC_CURRENT_TEMPERATURE_STEP,
-            },
-        }
+    visual = config.setdefault(CONF_VISUAL, {})
+    min_temp = visual.setdefault(CONF_MIN_TEMPERATURE, TCLAC_MIN_TEMPERATURE)
+    max_temp = visual.setdefault(CONF_MAX_TEMPERATURE, TCLAC_MAX_TEMPERATURE)
+    if min_temp < TCLAC_MIN_TEMPERATURE:
+        raise cv.Invalid(f"min_temperature {min_temp} is below AC minimum {TCLAC_MIN_TEMPERATURE}")
+    if max_temp > TCLAC_MAX_TEMPERATURE:
+        raise cv.Invalid(f"max_temperature {max_temp} exceeds AC maximum {TCLAC_MAX_TEMPERATURE}")
+    visual.setdefault(CONF_TEMPERATURE_STEP, {
+        CONF_TARGET_TEMPERATURE: 0.5 if config[CONF_HALF_DEGREE_SETPOINTS] else 1.0,
+        CONF_CURRENT_TEMPERATURE: TCLAC_CURRENT_TEMPERATURE_STEP,
+    })
     return config
 
 
 CONFIG_SCHEMA = cv.All(
     climate.climate_schema(TclacClimate)
     .extend({
+        cv.Optional(CONF_HALF_DEGREE_SETPOINTS, default=False): cv.boolean,
         cv.Optional(CONF_BEEPER,  default=False): cv.boolean,
         cv.Optional(CONF_DISPLAY, default=True):  cv.boolean,
         cv.Optional(CONF_VERTICAL_AIRFLOW,     default="CENTER"):     cv.ensure_list(cv.enum(AIRFLOW_VERTICAL_DIRECTION_OPTIONS,   upper=True)),
@@ -317,6 +301,7 @@ async def to_code(config):
     await uart.register_uart_device(var, config)
     await climate.register_climate(var, config)
 
+    cg.add(var.set_half_degree_setpoints(config[CONF_HALF_DEGREE_SETPOINTS]))
     cg.add(var.set_beeper_state(config[CONF_BEEPER]))
     cg.add(var.set_display_state(config[CONF_DISPLAY]))
     cg.add(var.set_supported_modes(config[CONF_SUPPORTED_MODES]))

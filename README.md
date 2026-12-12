@@ -153,6 +153,7 @@ climate:
 |---|---|---|---|
 | `beeper` | bool | `false` | Enable AC beeper on command |
 | `show_display` | bool | `true` | Enable AC display panel |
+| `half_degree_setpoints` | bool | `false` | Opt into 0.5 °C commands and readback on compatible Celsius units |
 | `supported_modes` | list | all | Modes exposed in HA |
 | `supported_fan_modes` | list | all | Fan speeds exposed in HA |
 | `supported_swing_modes` | list | all | Swing modes exposed in HA |
@@ -164,12 +165,24 @@ climate:
 
 Note: `"OFF"` in `supported_modes` and `supported_swing_modes` must be quoted. YAML parses bare `OFF` as boolean false.
 
+### Optional half-degree setpoints
+
+The default is still whole degrees (16–31 °C). Set `half_degree_setpoints: true`
+under `platform: tclac` **only on Celsius units** to try 0.5 °C steps. This
+sets the default visual target step as well as enabling the wire encoding.
+A `visual` override alone does not enable half-degree commands. Byte 11 bit 1
+in a command corresponds to byte 9 bit 1 in a Celsius reply. See the
+[stock firmware analysis](https://github.com/kralonur/tcl-ac-original-module-esphome/blob/main/docs/REVERSE_ENGINEERING.md#target-temperature).
+Verify 21.5 °C survives the next status poll; the immediate HA change alone
+is not proof. Not yet hardware-tested on the TAC-09. This does not implement
+Fahrenheit lookup tables.
+
 ### Room temperature
 
 The climate entity reads a 10-bit value from bytes 17–18, not a 16-bit Fahrenheit
 reading. Only bits 2–3 of byte 18 belong to the temperature:
 `((b[17] * 4 + ((b[18] >> 2) & 3)) - 200) / 10.0` °C. The default display step
-is 0.1 °C for the measured temperature and 1 °C for the setpoint.
+is 0.1 °C for the measured temperature and 1 °C by default for the setpoint.
 
 For example, `78 23` means **28.0 °C**. No room-specific offset is applied.
 Compare against a thermometer at the indoor unit's air intake rather than in

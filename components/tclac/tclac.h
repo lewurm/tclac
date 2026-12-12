@@ -39,6 +39,7 @@ class TclacClimate : public climate::Climate, public esphome::uart::UARTDevice, 
         uint8_t dataTX[38];
         uint8_t dataRX[68];
         uint8_t poll[8] = {0xBB, 0x00, 0x01, 0x04, 0x02, 0x01, 0x00, 0xBD};
+        bool half_degree_setpoints_{false};
         bool beeper_status_{false};
         bool display_status_{true};
         bool allow_take_control{false};
@@ -62,6 +63,7 @@ class TclacClimate : public climate::Climate, public esphome::uart::UARTDevice, 
         void loop() override;
         void update() override;
         void dump_config() override;
+        void set_half_degree_setpoints(bool enabled) { half_degree_setpoints_ = enabled; }
         void set_beeper_state(bool state);
         void set_display_state(bool disp_state);
         bool get_beeper_state() const { return beeper_status_; }

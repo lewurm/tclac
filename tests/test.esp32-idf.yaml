@@ -27,6 +27,7 @@ climate:
   - platform: tclac
     id: tclac_test_climate
     name: TCL AC Test
+    half_degree_setpoints: true
     <<: !include diagnostics.yaml
 
 select:

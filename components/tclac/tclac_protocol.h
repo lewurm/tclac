@@ -45,6 +45,20 @@
 
 namespace esphome::tclac {
 
+// Celsius setpoints use different fields in commands and status replies.
+// Invalid or not-yet-received temperatures must never reach an integer cast.
+inline float normalize_setpoint(float value, bool allow_half) {
+    if (!(value >= 16.0f && value <= 31.0f)) return 24.0f;
+    return allow_half ? std::round(value * 2.0f) * 0.5f : std::floor(value);
+}
+
+inline void encode_setpoint(uint8_t *command, float normalized) {
+    const auto whole = static_cast<uint8_t>(normalized);
+    command[9] = 31 - whole;
+    // Byte 11 also carries horizontal swing (bit 3).
+    command[11] = (command[11] & ~0x02) | (normalized > whole ? 0x02 : 0);
+}
+
 // Read-only view of a length- and checksum-validated status reply. Offsets
 // count from 0xBB; even the 61-byte variant has data through byte 59.
 class StatusFrame {
@@ -57,6 +71,13 @@ class StatusFrame {
         return payload_size == 0x37 || payload_size == 0x3B || payload_size == 0x3E
                    ? HEADER_SIZE + payload_size + 1
                    : 0;
+    }
+
+    float target_temperature(bool allow_half) const {
+        const int whole = (data_[FAN_SPEED_POS] & SET_TEMP_MASK) + 16;
+        const bool celsius = !(data_[10] & 0x80);
+        const bool half = allow_half && celsius && whole < 31 && (data_[9] & 0x02);
+        return whole + (half ? 0.5f : 0.0f);
     }
 
     float current_temperature() const {

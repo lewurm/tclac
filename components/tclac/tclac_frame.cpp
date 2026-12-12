@@ -62,7 +62,7 @@ void TclacClimate::update() {
 void TclacClimate::readData() {
     const StatusFrame status(dataRX);
     current_temperature = status.current_temperature();
-    target_temperature = (dataRX[FAN_SPEED_POS] & SET_TEMP_MASK) + 16;
+    target_temperature = status.target_temperature(this->half_degree_setpoints_);
 
     if (dataRX[MODE_POS] & (1 << 4)) {
         // The display can be toggled by the physical remote, bypassing the
@@ -188,14 +188,8 @@ void TclacClimate::publish_diagnostics_(const StatusFrame &status) {
 void TclacClimate::takeControl() {
     memset(dataTX, 0, sizeof(dataTX));
 
-    // Before the first status frame target_temperature is NaN; (int)NaN is
-    // undefined behaviour, and control()/the louver selects can call in here
-    // during that window. Clamp to a safe setpoint until the AC reports one.
-    if (std::isnan(this->target_temperature) || this->target_temperature < 16 ||
-        this->target_temperature > 31) {
-        this->target_temperature = 24;
-    }
-    uint8_t target_set = 31 - (int) this->target_temperature;
+    // Louver and switch commands can run before the first status reply.
+    this->target_temperature = normalize_setpoint(this->target_temperature, this->half_degree_setpoints_);
 
     // Header
     dataTX[0] = 0xBB;
@@ -301,7 +295,7 @@ void TclacClimate::takeControl() {
         }
     }
 
-    dataTX[9]  = target_set;
+    encode_setpoint(dataTX, this->target_temperature);
     dataTX[37] = getChecksum(dataTX, sizeof(dataTX));
 
     this->sendData(dataTX, sizeof(dataTX));
