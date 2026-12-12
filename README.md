@@ -185,7 +185,7 @@ on your model before using them in automations.
 
 | Key | Frame byte(s) | Interpretation | TAC-09CHSD/TPG11 heating example |
 |---|---|---|---|
-| `indoor_coil_temperature` | 30 | Indoor heat exchanger estimate, `(b * 4 - 200) / 10` °C | 40.8 °C |
+| `indoor_coil_temperature` | 30, 18 bit 5 | Indoor heat exchanger estimate, `(4 * b30 + ((b18 >> 4) & 2) - 200) / 10` °C | 41.0 °C |
 | `indoor_fan_speed` | 34 | Raw speed, scale unknown | 90 |
 | `outdoor_temperature` | 35 | Outdoor air, `b - 20` °C | 2 °C |
 | `outdoor_coil_temperature` | 36 | Outdoor heat exchanger, `b - 20` °C | 0 °C |
@@ -204,6 +204,13 @@ on your model before using them in automations.
 `diagnostic_hex` uses space-separated hex pairs. Depending on the model, it
 contains 61, 65 or 68 bytes. The earlier 26-byte diagnostic block is now at
 indices 34–59 of the full reply.
+
+Byte 18 bit 5 contributes **0.2 °C** to the indoor coil, independently of
+room temperature bits 2–3. This follows the [Pioneer WYT analysis](https://github.com/squidpickles/tuya-serial/blob/61e7653/tuya-response.ksy#L236-L276).
+In 521 checksum-valid replies from Pioneer, ROVSUN, Hantech and AC-hack,
+`b30 % 5` was always 2 with this bit set (233 replies) or 0 without it (288).
+The [TAC-09 test frames](tests/test_status.cpp) exercise both cases. This
+supports the encoding, not the physical accuracy or resolution of the sensor.
 
 Bytes 35, 37 and 45 report `unknown` for a raw zero. A zero in byte 36 can
 mean −20 °C unless all three outdoor temperature bytes are zero, in which

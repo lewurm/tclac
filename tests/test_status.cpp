@@ -6,7 +6,37 @@
 
 using esphome::tclac::StatusFrame;
 
+static void test_idle_capture() {
+    // TAC-09CHSD/TPG11, off for 2–3 hours. Both axes reported fixed center.
+    const uint8_t frame[] = {
+        0xBB, 0x01, 0x00, 0x04, 0x37, 0x04, 0x00, 0x00, 0x88, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x7A, 0x0B, 0x08,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x73, 0xFF, 0x42, 0x00, 0x00, 0x18, 0x18, 0x1B, 0x00, 0x00,
+        0x80, 0x00, 0x00, 0x00, 0x00, 0xE2, 0x00, 0x00, 0x00, 0x54,
+        0x40, 0x03, 0x03, 0x00, 0x00, 0x7A, 0x00, 0x00, 0x00, 0x00,
+        0xA5,
+    };
+    assert(StatusFrame::wire_size(frame[4]) == sizeof(frame));
+    uint8_t checksum = 0;
+    for (auto byte : frame)
+        checksum ^= byte;
+    assert(checksum == 0);
+    const StatusFrame status(frame);
+    assert(status.current_temperature() == 29.0f);
+    assert(status.indoor_coil_temperature() == 26.0f);
+    assert(status.outdoor_temperature() == 4.0f && status.outdoor_coil_temperature() == 4.0f);
+    assert(status.discharge_temperature() == 7.0f);
+    assert(status.indoor_fan_speed() == 0 && status.outdoor_fan_speed() == 0);
+    assert(!status.compressor_running() && std::isnan(status.compressor_frequency()));
+    assert(status.supply_voltage() == 226 && status.supply_current() == 0);
+    assert(std::strcmp(status.outdoor_unit_status(), "Idle") == 0);
+    assert(std::strcmp(status.vertical_louver_status(), "Center") == 0);
+    assert(std::strcmp(status.horizontal_louver_status(), "Center") == 0);
+}
+
 int main() {
+    test_idle_capture();
     // TAC-09CHSD/TPG11, heating, 24 °C setpoint, both axes swinging.
     uint8_t frame[] = {
         0xBB, 0x01, 0x00, 0x04, 0x37, 0x04, 0x00, 0x34, 0x88, 0x00,
@@ -30,7 +60,7 @@ int main() {
 
     const StatusFrame status(frame);
     assert(status.current_temperature() == 28.0f);
-    assert(status.indoor_coil_temperature() == 40.8f);
+    assert(status.indoor_coil_temperature() == 41.0f);
     assert(status.outdoor_temperature() == 2.0f);
     assert(status.outdoor_coil_temperature() == 0.0f);
     assert(status.discharge_temperature() == 66.0f);
@@ -45,7 +75,14 @@ int main() {
     assert(std::strcmp(status.horizontal_louver_status(), "Full swing") == 0);
     assert(status.error_flags() == frame + 41 && StatusFrame::ERROR_FLAGS_SIZE == 4);
 
-    // Only bits 2 and 3 of byte 18 contribute to temperature.
+    // Byte 18 carries separate fractions for the two temperatures.
+    frame[18] = 0xDF;  // All bits except 5 set.
+    assert(status.indoor_coil_temperature() == 40.8f);
+    frame[18] = 0x20;
+    assert(status.indoor_coil_temperature() == 41.0f);
+    assert(status.current_temperature() == 28.0f);
+
+    // Only bits 2 and 3 of byte 18 contribute to room temperature.
     frame[17] = 0x70;
     frame[18] = 0x08;
     assert(status.current_temperature() == 25.0f);

@@ -65,7 +65,9 @@ class StatusFrame {
     }
 
     float indoor_coil_temperature() const {
-        return (data_[30] * 4 - 200) / 10.0f;
+        // A half-count (0.2 °C) lives in byte 18 bit 5. Bit 4 is unconfirmed.
+        const int raw = (data_[30] << 2) | ((data_[18] >> 4) & 2);
+        return (raw - 200) / 10.0f;
     }
     uint8_t indoor_fan_speed() const { return data_[34]; }
     float outdoor_temperature() const { return data_[35] == 0 ? NAN : data_[35] - 20.0f; }
