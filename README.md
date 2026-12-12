@@ -74,6 +74,11 @@ Verified compatible units (from upstream):
 
 ## Configuration
 
+The examples keep the upstream `rozenofu/tclac` source and `master` ref.
+To test features not yet upstream, point `external_components` at a checkout
+of this branch (as in [the test config](tests/test.esp32-idf.yaml)) or use
+its fork URL and ref. The component and the YAML options must match.
+
 ```yaml
 esphome:
   name: tcl-ac
@@ -182,17 +187,25 @@ Fahrenheit lookup tables.
 The climate entity reads a 10-bit value from bytes 17–18, not a 16-bit Fahrenheit
 reading. Only bits 2–3 of byte 18 belong to the temperature:
 `((b[17] * 4 + ((b[18] >> 2) & 3)) - 200) / 10.0` °C. The default display step
-is 0.1 °C for the measured temperature and 1 °C by default for the setpoint.
+is 0.1 °C for the measured temperature and 1 °C for the setpoint.
 
 For example, `78 23` means **28.0 °C**. No room-specific offset is applied.
 Compare against a thermometer at the indoor unit's air intake rather than in
 the discharge air or across the room. To capture these bytes, enable
 `diagnostic_hex` or add `debug: {direction: RX}` under `uart:` with DEBUG logging.
 
+The indoor reading was a whole degree in every comparison frame below. The
+TAC-09 reported 29 °C even after several hours off while the indoor coil was
+26 °C. Compare the intake with the room in fan-only mode as well as when off
+before assuming a fixed calibration error. A different displayed temperature
+is not proof of external regulation: [mikesmitty's Pioneer tests](https://github.com/mikesmitty/esphome-components/blob/bd6f830/components/pioneer/FOLLOW_ME.md)
+found that varying the remote reading by 14 °C moved the reported value by
+only about 1 °C. This component does not inject a remote temperature.
+
 ### Experimental diagnostic entities
 
 Add any subset of these keys to the `tclac` climate entry. See the
-[sample configuration](tcl-ac-sample.yaml) for all entities. Offsets count
+[sample configuration](tcl-ac-sample.yaml) for the status entities. Offsets count
 from `0xBB` at index 0, not from the start of the payload. Verify the readings
 on your model before using them in automations.
 
@@ -283,6 +296,28 @@ nonzero byte 46 remains a fallback when frequency is unavailable. The sample
 reports 0 Hz when both bytes are zero. Its persistent counter starts at zero
 and counts only observed 0 Hz → positive transitions, not reboots.
 
+#### Why byte 39 rather than 38?
+
+Some [Pioneer](https://github.com/squidpickles/tuya-serial/blob/61e7653/tuya-response.ksy)
+and [Rheem](https://github.com/bencatkinson/esphome-tcl-heatpump/blob/0973532/docs/byte-map.md)
+maps reverse these two labels. Of 521 valid frames (305 distinct), 36 had
+nonzero byte 38 with zero byte 39. In `PowerOffOn.sal`, byte 39 dropped from
+18 to zero while byte 38 remained at 81–82. Ten frames had nonzero byte 39
+with zero current; none had nonzero current with zero byte 39. In the five
+Hantech cooling frames, byte 39 rose from 42 to 74 between 375 and 970 W,
+while byte 38 stayed at 82 for the last three loads. This supports using
+byte 39 for compressor activity; it does not prove Hz or a universal watts
+per Hz conversion. Check running voltage against a meter as well: the idle
+TAC-09 frame still reported 226 V when the meter read about 232 V.
+
+Comparison sources (frame counts include repeats):
+[Pioneer logic captures](https://github.com/squidpickles/tuya-serial/tree/61e7653/logic) (154),
+[badfrogg's Pioneer power notes](https://github.com/badfrogg/WYT-UART/blob/17c01c1/bytes-n-bits.txt) (275),
+[ROVSUN control pairs](https://github.com/pico-uart-decode/rovsun-tcl-local-control/blob/8ddc1c1/tests/fixtures/captured_control_pairs.json) (50),
+[ROVSUN issue #21](https://github.com/lNikazzzl/tcl_ac_esphome/issues/21) (28),
+[Hantech power measurements](https://github.com/Kannix2005/esphome-tcl-ac/issues/2) (5),
+[AC-hack UART log](https://github.com/adaasch/AC-hack/blob/1ac84a1/AC_uart_Proto) (9).
+
 ### Extended diagnostic replies (experimental)
 
 The 51-byte `0x0A` and `0x09` replies are separate from the normal status
@@ -330,7 +365,10 @@ BCD also gives an unknown energy value. [AC-hack](https://github.com/adaasch/AC-
 observed outdoor kWh and roughly two-minute ticks, but [Pioneer captures](https://github.com/squidpickles/tuya-serial/blob/61e7653/tuya-response.ksy#L120-L158)
 show statistics followed by a clearing acknowledgement. Do **not** sum samples,
 interpret ticks as starts or confirmed runtime, or use these as HA Energy totals.
-`0x09` is kept raw: constant blocks in captures do not establish live sensors.
+`0x09` is kept raw: all 31 Pioneer replies were identical. The possible
+humidity field (bytes 28–29) was always zero. This does not establish an
+installed humidity sensor. See [the extended reply tests](tests/test_diagnostics.cpp)
+for packet examples and the no-acknowledgement query sequence.
 
 ### Louver select entities
 
