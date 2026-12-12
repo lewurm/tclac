@@ -49,6 +49,10 @@ switch:
 # Exercises automation.h (all climate.tclac.* actions).
 button:
   - platform: template
+    name: TCL AC Query Diagnostics
+    on_press:
+      - climate.tclac.query_diagnostics: tclac_test_climate
+  - platform: template
     name: TCL AC Test Actions
     on_press:
       - climate.tclac.beeper_on: tclac_test_climate

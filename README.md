@@ -290,6 +290,39 @@ frames. The optional text sensors `energy_hex` and `extended_status_hex` show
 the respective validated replies. They never update the climate, start counter
 or `diagnostic_hex`. Sensor declarations alone do not send extra queries.
 
+To ask for a **single** sample, add at least one of the extended sensors
+under your climate and use the following button. No button or automation is
+required for the ordinary diagnostics.
+
+```yaml
+climate:
+  - platform: tclac
+    id: tcl_ac
+    # ... existing UART and climate settings ...
+    energy_hex:
+      name: TCL AC Energy Hex
+    extended_status_hex:
+      name: TCL AC Extended Status Hex
+    energy_sample:
+      name: TCL AC Energy Sample
+    report_ticks:
+      name: TCL AC Report Ticks
+
+button:
+  - platform: template
+    name: TCL AC Query Diagnostics
+    on_press:
+      - climate.tclac.query_diagnostics: tcl_ac
+```
+
+The action waits for the next regular `04` poll and a valid reply, then
+sends `BB 00 01 0A 03 05 00 00 B6` after 180 ms. Only if `extended_status_hex`
+is configured and `0A` replies does it send `BB 00 01 09 02 05 00 B4` about
+190 ms later. No automatic retries or counter acknowledgements. A control
+command, invalid reply or timeout cancels the sequence. A silent unit leaves
+previous readings unchanged; verify the exchange in the UART log. Some
+models may not support these queries. This is not tested on the TAC-09 yet.
+
 For `0x0A`, `energy_sample` decodes the six packed decimal byte pairs as
 `11 10 9 . 8 21 20` and `report_ticks` returns bytes 22–23 as a little-endian
 integer. No data flag (byte 7 bit 3 clear) means unknown, not zero. Invalid

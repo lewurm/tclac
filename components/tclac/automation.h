@@ -42,6 +42,14 @@ template<typename... Ts> class HorizontalSwingDirectionAction : public Action<Ts
   TclacClimate *parent_;
 };
 
+template<typename... Ts> class QueryDiagnosticsAction : public Action<Ts...> {
+ public:
+  explicit QueryDiagnosticsAction(TclacClimate *parent) : parent_(parent) {}
+  void play(const Ts &...) override { this->parent_->request_diagnostics(); }
+ protected:
+  TclacClimate *parent_;
+};
+
 template<typename... Ts> class BeeperOnAction : public Action<Ts...> {
  public:
   BeeperOnAction(TclacClimate *parent) : parent_(parent) {}

@@ -9,23 +9,37 @@
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 #include "tclac.h"
-#include "tclac_diagnostics.h"
 
 namespace esphome {
 namespace tclac {
 
 static const char *const TAG = "tclac";
 
+void TclacClimate::request_diagnostics() {
+    if (this->energy_hex_text_sensor_ || this->extended_status_hex_text_sensor_ ||
+        this->energy_sample_sensor_ || this->report_ticks_sensor_)
+        this->probe_.request();
+}
+
 void TclacClimate::loop() {
-    if (esphome::uart::UARTDevice::available() == 0)
+    if (esphome::uart::UARTDevice::available() == 0) {
+        if (!this->probe_.active()) return;
+        const auto next = this->probe_.due(millis());
+        if (next == DiagnosticFrame::ENERGY)
+            this->write_array(DiagnosticProbe::ENERGY_QUERY, sizeof(DiagnosticProbe::ENERGY_QUERY));
+        else if (next == DiagnosticFrame::EXTRA)
+            this->write_array(DiagnosticProbe::EXTRA_QUERY, sizeof(DiagnosticProbe::EXTRA_QUERY));
         return;
+    }
 
     dataRX[0] = esphome::uart::UARTDevice::read();
     if (dataRX[0] != 0xBB) {
+        this->probe_.cancel();
         ESP_LOGD(TAG, "Sync lost: %02X", dataRX[0]);
         return;
     }
     if (!esphome::uart::UARTDevice::read_array(dataRX + 1, StatusFrame::HEADER_SIZE - 1)) {
+        this->probe_.cancel();
         ESP_LOGW(TAG, "Header read timeout, dropped");
         return;
     }
@@ -33,21 +47,25 @@ void TclacClimate::loop() {
     // Reject unsupported lengths before reading into the fixed RX buffer.
     const auto total_size = reply_size(dataRX);
     if (total_size == 0 || total_size > sizeof(dataRX)) {
+        this->probe_.cancel();
         ESP_LOGW(TAG, "Unsupported reply command 0x%02X length 0x%02X, dropped", dataRX[3], dataRX[4]);
         return;
     }
 
     if (!esphome::uart::UARTDevice::read_array(dataRX + StatusFrame::HEADER_SIZE,
                                                 total_size - StatusFrame::HEADER_SIZE)) {
+        this->probe_.cancel();
         ESP_LOGW(TAG, "Frame read timeout, dropped");
         return;
     }
 
     const uint8_t check = getChecksum(dataRX, total_size);
     if (check != dataRX[total_size - 1]) {
+        this->probe_.cancel();
         ESP_LOGD(TAG, "Bad checksum: calc=%02X got=%02X", check, dataRX[total_size - 1]);
         return;
     }
+    this->probe_.received(dataRX[3], this->extended_status_hex_text_sensor_ != nullptr, millis());
     if (total_size == DiagnosticFrame::SIZE) {
         this->publish_extended_reply_();
         return;  // Never update the climate or compressor from a 09/0A reply.
@@ -61,6 +79,7 @@ void TclacClimate::loop() {
 }
 
 void TclacClimate::update() {
+    this->probe_.poll_sent(millis());
     this->esphome::uart::UARTDevice::write_array(poll, sizeof(poll));
 }
 
@@ -323,6 +342,7 @@ void TclacClimate::takeControl() {
 }
 
 void TclacClimate::sendData(uint8_t *message, uint8_t size) {
+    this->probe_.cancel();  // Control commands take priority over a pending query.
     this->esphome::uart::UARTDevice::write_array(message, size);
     ESP_LOGD(TAG, "Command sent");
 }

@@ -41,6 +41,59 @@ class DiagnosticFrame {
     const uint8_t *data_;
 };
 
+// One explicit request piggybacks on the next normal poll. No independent
+// polling loop, no retries and, importantly, no acknowledgement/reset command.
+class DiagnosticProbe {
+ public:
+    static constexpr uint8_t ENERGY_QUERY[] = {0xBB, 0, 1, 0x0A, 3, 5, 0, 0, 0xB6};
+    static constexpr uint8_t EXTRA_QUERY[] = {0xBB, 0, 1, 0x09, 2, 5, 0, 0xB4};
+
+    void request() {
+        if (stage_ == IDLE) stage_ = QUEUED;
+    }
+    void cancel() { stage_ = IDLE; }
+    bool active() const { return stage_ != IDLE && stage_ != QUEUED; }
+    void poll_sent(uint32_t now) {
+        stage_ = stage_ == QUEUED ? WAIT_STATUS : IDLE;
+        since_ = now;
+    }
+    void received(uint8_t command, bool want_extra, uint32_t now) {
+        if (!active()) return;
+        if (now - since_ >= TIMEOUT_MS) {
+            cancel();
+        } else if (stage_ == WAIT_STATUS && command == 0x04) {
+            stage_ = DELAY_ENERGY;
+        } else if (stage_ == WAIT_ENERGY && command == DiagnosticFrame::ENERGY && want_extra) {
+            stage_ = DELAY_EXTRA;
+        } else {
+            cancel();
+        }
+        since_ = now;
+    }
+    // Called only while the UART has no pending input. Unsigned subtraction
+    // handles millis() rolling over in the middle of an exchange.
+    uint8_t due(uint32_t now) {
+        const uint32_t age = now - since_;
+        if (age >= TIMEOUT_MS) {
+            cancel();
+        } else if (stage_ == DELAY_ENERGY && age >= 180) {
+            stage_ = WAIT_ENERGY;
+            since_ = now;
+            return DiagnosticFrame::ENERGY;
+        } else if (stage_ == DELAY_EXTRA && age >= 190) {
+            cancel();
+            return DiagnosticFrame::EXTRA;
+        }
+        return 0;
+    }
+
+ private:
+    static constexpr uint32_t TIMEOUT_MS = 1000;
+    enum Stage : uint8_t { IDLE, QUEUED, WAIT_STATUS, DELAY_ENERGY, WAIT_ENERGY, DELAY_EXTRA };
+    Stage stage_{IDLE};
+    uint32_t since_{0};
+};
+
 // Inspect only the five-byte header. Reject unknown combinations before
 // reading the rest of the packet, even when the length alone looks valid.
 inline unsigned reply_size(const uint8_t *header) {

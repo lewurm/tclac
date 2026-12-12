@@ -21,7 +21,7 @@
 #endif
 
 #include "tclac_airflow.h"
-#include "tclac_protocol.h"
+#include "tclac_diagnostics.h"
 
 namespace esphome {
 namespace tclac {
@@ -38,6 +38,7 @@ class TclacClimate : public climate::Climate, public esphome::uart::UARTDevice, 
     private:
         uint8_t dataTX[38];
         uint8_t dataRX[68];
+        DiagnosticProbe probe_;
         uint8_t poll[8] = {0xBB, 0x00, 0x01, 0x04, 0x02, 0x01, 0x00, 0xBD};
         bool half_degree_setpoints_{false};
         bool beeper_status_{false};
@@ -57,6 +58,7 @@ class TclacClimate : public climate::Climate, public esphome::uart::UARTDevice, 
             horizontal_swing_direction_ = HorizontalSwingDirection::LEFT_RIGHT;
         }
 
+        void request_diagnostics();
         void readData();
         void takeControl();
         void setup() override;

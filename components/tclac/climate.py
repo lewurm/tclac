@@ -210,6 +210,7 @@ CONFIG_SCHEMA = cv.All(
     validate_visual,
 )
 
+QueryDiagnosticsAction = tclac_ns.class_("QueryDiagnosticsAction", automation.Action)
 BeeperOnAction  = tclac_ns.class_("BeeperOnAction",  automation.Action)
 BeeperOffAction = tclac_ns.class_("BeeperOffAction", automation.Action)
 DisplayOnAction  = tclac_ns.class_("DisplayOnAction",  automation.Action)
@@ -220,6 +221,12 @@ VerticalSwingDirectionAction   = tclac_ns.class_("VerticalSwingDirectionAction",
 HorizontalSwingDirectionAction = tclac_ns.class_("HorizontalSwingDirectionAction", automation.Action)
 
 TCLAC_ACTION_BASE_SCHEMA = automation.maybe_simple_id({cv.GenerateID(CONF_ID): cv.use_id(TclacClimate)})
+
+
+@automation.register_action("climate.tclac.query_diagnostics", QueryDiagnosticsAction, TCLAC_ACTION_BASE_SCHEMA, synchronous=True)
+async def query_diagnostics_to_code(config, action_id, template_arg, args):
+    paren = await cg.get_variable(config[CONF_ID])
+    return cg.new_Pvariable(action_id, template_arg, paren)
 
 
 @automation.register_action("climate.tclac.beeper_on",  BeeperOnAction,  TCLAC_ACTION_BASE_SCHEMA, synchronous=True)
