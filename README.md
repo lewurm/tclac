@@ -195,11 +195,17 @@ on your model before using them in automations.
 | `compressor_running` | 39, 46 | Binary sensor: either byte nonzero | On |
 | `outdoor_unit_status` | 40 | Low nibble 0: Idle; A: Heating if bit 6 is set, otherwise Running; other codes: Unknown | Heating (`CA`) |
 | `error_flags` | 41–44 | Four flag bytes as hex, not a complete fault diagnosis | `00 00 00 00` |
+| `error_codes` | 16, 41–44, 56–59, 65–66 if present | [Stock numeric codes](https://github.com/kralonur/tcl-ac-original-module-esphome/blob/75f9ec6/firmware/components/tcl_ac/ac_report.h#L33-L73), comma-separated in ascending order | `None` |
 | `supply_voltage` | 45 | Supply voltage in V | 223 V |
 | `supply_current` | 46 | Estimated current, one count per A (unconfirmed) | 2 A |
 | `vertical_louver_status` | 51 | Reported position or swing range | Full swing |
 | `horizontal_louver_status` | 52 | Reported position or swing range | Full swing |
 | `diagnostic_hex` | 0–last | Full validated reply, from `BB` through the XOR checksum | 61 bytes |
+
+`error_codes` follows the WL6U firmware's reporting bits. Code 1 is only listed
+once. Bit 7 masks each individual group in bytes 56–59. `None` means no mapped
+code is set, not a clean bill of health. The numbers are not service-manual
+fault descriptions and may differ on other models.
 
 `diagnostic_hex` uses space-separated hex pairs. Depending on the model, it
 contains 61, 65 or 68 bytes. The earlier 26-byte diagnostic block is now at

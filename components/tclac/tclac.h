@@ -86,6 +86,7 @@ class TclacClimate : public climate::Climate, public esphome::uart::UARTDevice, 
         SUB_SENSOR(supply_current)
         SUB_TEXT_SENSOR(outdoor_unit_status)
         SUB_TEXT_SENSOR(error_flags)
+        SUB_TEXT_SENSOR(error_codes)
         SUB_TEXT_SENSOR(vertical_louver_status)
         SUB_TEXT_SENSOR(horizontal_louver_status)
         SUB_TEXT_SENSOR(diagnostic_hex)

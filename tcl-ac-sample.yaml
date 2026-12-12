@@ -138,6 +138,8 @@ climate:
       name: "TCL AC Outdoor Unit Status"
     error_flags:
       name: "TCL AC Error Flags"
+    error_codes:
+      name: "TCL AC Error Codes"
     vertical_louver_status:
       name: "TCL AC Vertical Louver Feedback"
     horizontal_louver_status:

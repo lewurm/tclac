@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <string>
 
 // Byte offsets and bit masks of the TCL UART protocol, shared by the frame
 // decoder (readData) and encoder (takeControl) in tclac_frame.cpp.
@@ -111,6 +112,40 @@ class StatusFrame {
 
     static constexpr unsigned ERROR_FLAGS_SIZE = 4;
     const uint8_t *error_flags() const { return data_ + 41; }
+
+    // Numeric reports from the stock WL6U module, not service-manual labels.
+    // See kralonur's ac_report.h (its payload offsets start at frame byte 5).
+    std::string error_codes() const {
+        std::string codes;
+        auto add = [&codes](unsigned code) {
+            if (!codes.empty()) codes += ',';
+            codes += std::to_string(code);
+        };
+        // Both the indoor and outdoor blocks can signal code 1.
+        if ((data_[16] & 0x08) || (data_[41] & 1)) add(1);
+        for (unsigned bit = 1; bit < 24; ++bit)
+            if (data_[41 + bit / 8] & (1U << (bit % 8))) add(bit + 1);
+        if (data_[44] & 0x10) add(25);
+        if (data_[44] & 0x40) add(26);
+        // Bit 7 disables the entire group, including code 64 in byte 59.
+        for (unsigned bit = 0; bit < 25; ++bit) {
+            const uint8_t group = data_[56 + bit / 7];
+            if (!(group & 0x80) && (group & (1U << (bit % 7)))) add(27 + bit);
+        }
+        if (data_[16] & 0x40) add(52);
+        if (data_[16] & 0x80) add(53);
+        if (data_[16] & 0x10) add(54);
+        if (data_[16] & 0x20) add(55);
+        if (data_[16] & 0x01) add(56);
+        if (data_[16] & 0x02) add(57);
+        if ((data_[59] & 0x90) == 0x10) add(64);
+        if (data_[44] & 0x80) add(78);
+        if (data_[4] == 0x3E) {  // Only 68-byte replies have these two payload bytes.
+            if (data_[66] & 0x40) add(79);
+            if (data_[65] & 0x40) add(80);
+        }
+        return codes.empty() ? "None" : codes;
+    }
 
  private:
     template<unsigned N> static const char *lookup_(const char *const (&options)[N], uint8_t field) {

@@ -27,6 +27,7 @@ static void test_idle_capture() {
     assert(status.indoor_coil_temperature() == 26.0f);
     assert(status.outdoor_temperature() == 4.0f && status.outdoor_coil_temperature() == 4.0f);
     assert(status.discharge_temperature() == 7.0f);
+    assert(status.error_codes() == "None");
     assert(status.indoor_fan_speed() == 0 && status.outdoor_fan_speed() == 0);
     assert(!status.compressor_running() && std::isnan(status.compressor_frequency()));
     assert(status.supply_voltage() == 226 && status.supply_current() == 0);
@@ -35,7 +36,38 @@ static void test_idle_capture() {
     assert(std::strcmp(status.horizontal_louver_status(), "Center") == 0);
 }
 
+static void test_error_codes() {
+    uint8_t frame[68]{};
+    const StatusFrame status(frame);
+    frame[4] = 0x37;
+    frame[16] = 0x08;
+    assert(status.error_codes() == "1");
+    frame[41] = 0x81;
+    frame[42] = 0x01;
+    frame[43] = 0x80;
+    frame[44] = 0xD0;
+    assert(status.error_codes() == "1,8,9,24,25,26,78");
+    frame[56] = 0x41;
+    frame[57] = 0xFF;  // masked
+    frame[58] = 0x01;
+    frame[59] = 0x18;
+    frame[16] = 0xF3;
+    assert(status.error_codes() == "1,8,9,24,25,26,27,33,41,51,52,53,54,55,56,57,64,78");
+
+    std::memset(frame, 0, sizeof(frame));
+    frame[59] = 0x9F;
+    frame[65] = 0x40;
+    frame[67] = 0x30;  // Checksum must not supply more fault bits.
+    frame[4] = 0x3B;
+    assert(status.error_codes() == "None");  // No stale tail on a shorter frame.
+    frame[4] = 0x3E;
+    assert(status.error_codes() == "80");
+    frame[66] = 0x40;
+    assert(status.error_codes() == "79,80");
+}
+
 int main() {
+    test_error_codes();
     test_idle_capture();
     // TAC-09CHSD/TPG11, heating, 24 °C setpoint, both axes swinging.
     uint8_t frame[] = {

@@ -160,6 +160,8 @@ void TclacClimate::publish_diagnostics_(const StatusFrame &status) {
         this->vertical_louver_status_text_sensor_->publish_state(status.vertical_louver_status());
     if (this->horizontal_louver_status_text_sensor_ != nullptr)
         this->horizontal_louver_status_text_sensor_->publish_state(status.horizontal_louver_status());
+    if (this->error_codes_text_sensor_ != nullptr)
+        this->error_codes_text_sensor_->publish_state(status.error_codes());
     if (this->error_flags_text_sensor_ != nullptr) {
         char hex[format_hex_pretty_size(StatusFrame::ERROR_FLAGS_SIZE)];
         this->error_flags_text_sensor_->publish_state(

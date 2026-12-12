@@ -90,6 +90,7 @@ SENSOR_SCHEMAS = {
 TEXT_SENSOR_SCHEMAS = {
     "outdoor_unit_status": text_sensor.text_sensor_schema(icon="mdi:heat-pump", entity_category="diagnostic"),
     "error_flags": text_sensor.text_sensor_schema(icon="mdi:alert-circle-outline", entity_category="diagnostic"),
+    "error_codes": text_sensor.text_sensor_schema(icon="mdi:alert-circle", entity_category="diagnostic"),
     "vertical_louver_status": text_sensor.text_sensor_schema(icon="mdi:swap-vertical", entity_category="diagnostic"),
     "horizontal_louver_status": text_sensor.text_sensor_schema(icon="mdi:swap-horizontal", entity_category="diagnostic"),
     "diagnostic_hex": text_sensor.text_sensor_schema(icon="mdi:chip"),
