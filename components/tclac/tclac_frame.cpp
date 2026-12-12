@@ -162,6 +162,7 @@ void TclacClimate::publish_diagnostics_(const StatusFrame &status) {
         this->supply_voltage_sensor_->publish_state(status.supply_voltage());
     if (this->supply_current_sensor_ != nullptr)
         this->supply_current_sensor_->publish_state(status.supply_current());
+    publish_flag(this->defrost_candidate_binary_sensor_, status.defrost_candidate());
     publish_flag(this->frost_protection_binary_sensor_, status.frost_protection());
     publish_flag(this->filter_blocked_binary_sensor_, status.filter_blocked());
     publish_flag(this->filter_alarm_enabled_binary_sensor_, status.filter_alarm_enabled());

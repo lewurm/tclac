@@ -75,6 +75,7 @@ class TclacClimate : public climate::Climate, public esphome::uart::UARTDevice, 
         void set_compressor_running_sensor(binary_sensor::BinarySensor *sensor) {
             compressor_running_sensor_ = sensor;
         }
+        SUB_BINARY_SENSOR(defrost_candidate)
         SUB_BINARY_SENSOR(frost_protection)
         SUB_BINARY_SENSOR(filter_blocked)
         SUB_BINARY_SENSOR(filter_alarm_enabled)

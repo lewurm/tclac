@@ -64,6 +64,7 @@ def temperature_schema(decimals=0):
 # Keys match the C++ SUB_*_SENSOR setters. Only create entities explicitly
 # requested by the device configuration.
 BINARY_SENSOR_SCHEMAS = {
+    "defrost_candidate": binary_sensor.binary_sensor_schema(icon="mdi:snowflake-melt", entity_category="diagnostic"),
     "frost_protection": binary_sensor.binary_sensor_schema(icon="mdi:snowflake", entity_category="diagnostic"),
     "filter_blocked": binary_sensor.binary_sensor_schema(icon="mdi:air-filter", entity_category="diagnostic"),
     "filter_alarm_enabled": binary_sensor.binary_sensor_schema(icon="mdi:bell", entity_category="diagnostic"),

@@ -136,6 +136,10 @@ climate:
       name: "TCL AC Supply Current (estimate)"
     outdoor_unit_status:
       name: "TCL AC Outdoor Unit Status"
+    # Experimental capture trigger, not a confirmed defrost indication.
+    defrost_candidate:
+      name: "TCL AC Possible Defrost"
+      disabled_by_default: true
     # Read-only feature flags; actual support varies by appliance.
     frost_protection:
       name: "TCL AC Frost Protection"

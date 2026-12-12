@@ -36,6 +36,37 @@ static void test_idle_capture() {
     assert(std::strcmp(status.horizontal_louver_status(), "Center") == 0);
 }
 
+static void test_defrost_candidate() {
+    // Synthetic trigger, not a confirmed defrost capture.
+    uint8_t frame[61]{};
+    const StatusFrame status(frame);
+    frame[7] = 0x34;
+    frame[40] = 0x80;
+    assert(status.defrost_candidate() == false);  // Idle, heat bit clear.
+    frame[40] = 0x8A;
+    assert(status.defrost_candidate() == false);  // No compressor speed yet.
+    frame[39] = 30;
+    assert(status.defrost_candidate() == true);
+    frame[38] = 83;
+    assert(status.defrost_candidate() == false);
+    frame[38] = 0;
+    frame[34] = 90;
+    assert(status.defrost_candidate() == false);
+    frame[34] = 0;
+    frame[50] = 0x48;
+    assert(status.defrost_candidate() == false);  // Cleaning.
+    frame[50] = 0x40;
+    frame[7] = 0x31;
+    assert(status.defrost_candidate() == false);  // Ordinary cooling.
+    frame[7] = 0x24;
+    assert(status.defrost_candidate() == false);  // Off, last mode heat.
+    frame[7] = 0x34;
+    frame[40] = 0xCA;
+    assert(status.defrost_candidate() == false);  // Normal heating.
+    frame[40] = 0xFF;
+    assert(!status.defrost_candidate().has_value());
+}
+
 static void test_feature_flags() {
     uint8_t frame[61]{};
     const StatusFrame status(frame);
@@ -90,6 +121,7 @@ static void test_error_codes() {
 }
 
 int main() {
+    test_defrost_candidate();
     test_feature_flags();
     test_error_codes();
     test_idle_capture();

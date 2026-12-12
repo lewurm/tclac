@@ -98,6 +98,15 @@ class StatusFrame {
     float supply_voltage() const { return data_[45] == 0 ? NAN : data_[45]; }
     uint8_t supply_current() const { return data_[46]; }
 
+    // A reversal while heating with both fans stopped is worth capturing.
+    // Do not infer defrost from the heat bit alone (also clear during startup).
+    std::optional<bool> defrost_candidate() const {
+        if ((data_[MODE_POS] & (0x10 | MODE_MASK)) != (0x10 | MODE_HEAT)) return false;
+        if (data_[40] == 0 || data_[40] == 0xFF || data_[34] == 0xFF || data_[38] == 0xFF || data_[39] == 0xFF)
+            return std::nullopt;
+        return data_[40] == 0x8A && data_[39] != 0 && data_[38] == 0 && data_[34] == 0 &&
+               !self_clean().value_or(false);
+    }
     std::optional<bool> frost_protection() const { return flag_(32, 0x80); }
     std::optional<bool> filter_blocked() const { return flag_(50, 0x02); }
     std::optional<bool> filter_alarm_enabled() const { return flag_(50, 0x04); }

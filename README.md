@@ -186,6 +186,7 @@ on your model before using them in automations.
 | Key | Frame byte(s) | Interpretation | TAC-09CHSD/TPG11 heating example |
 |---|---|---|---|
 | `indoor_coil_temperature` | 30, 18 bit 5 | Indoor heat exchanger estimate, `(4 * b30 + ((b18 >> 4) & 2) - 200) / 10` °C | 41.0 °C |
+| `defrost_candidate` | 7, 34, 38–40, 50 | Possible reverse-cycle defrost, experimental capture trigger only | Off |
 | `frost_protection` | 32 bit 7 | 8 °C heating setting, **not** an active defrost cycle | Off |
 | `indoor_fan_speed` | 34 | Raw speed, scale unknown | 90 |
 | `outdoor_temperature` | 35 | Outdoor air, `b - 20` °C | 2 °C |
@@ -207,6 +208,13 @@ on your model before using them in automations.
 | `vertical_louver_status` | 51 | Reported position or swing range | Full swing |
 | `horizontal_louver_status` | 52 | Reported position or swing range | Full swing |
 | `diagnostic_hex` | 0–last | Full validated reply, from `BB` through the XOR checksum | 61 bytes |
+
+`defrost_candidate` requires powered Heat mode, `8A` (running without the
+heating bit), nonzero compressor frequency, both fans stopped and no reported
+self-clean cycle. This is a more conservative variant of the [Pioneer heuristic](https://github.com/mikesmitty/esphome-components/blob/main/components/pioneer/wyt_climate.h).
+No actual defrost event has been confirmed on the TAC-09. Use it to find
+interesting frames, not to control the unit. Byte 19 bit 7 was set in both
+heating and cooling captures, so it is **not** exposed as a four-way valve.
 
 Feature flags are read-only and model-dependent; `FF` in the corresponding
 byte is treated as unavailable, not as all features enabled. A zero does not

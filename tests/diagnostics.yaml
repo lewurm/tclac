@@ -21,6 +21,8 @@ supply_current:
   name: TCL AC Supply Current (estimate)
 outdoor_unit_status:
   name: TCL AC Outdoor Unit Status
+defrost_candidate:
+  name: TCL AC Possible Defrost
 frost_protection:
   name: TCL AC Frost Protection
 filter_blocked:
