@@ -61,8 +61,16 @@ def temperature_schema(decimals=0):
     )
 
 
-# Keys match the C++ SUB_SENSOR / SUB_TEXT_SENSOR setters. Only create
-# entities explicitly requested by the device configuration.
+# Keys match the C++ SUB_*_SENSOR setters. Only create entities explicitly
+# requested by the device configuration.
+BINARY_SENSOR_SCHEMAS = {
+    "frost_protection": binary_sensor.binary_sensor_schema(icon="mdi:snowflake", entity_category="diagnostic"),
+    "filter_blocked": binary_sensor.binary_sensor_schema(icon="mdi:air-filter", entity_category="diagnostic"),
+    "filter_alarm_enabled": binary_sensor.binary_sensor_schema(icon="mdi:bell", entity_category="diagnostic"),
+    "self_clean": binary_sensor.binary_sensor_schema(icon="mdi:spray-bottle", entity_category="diagnostic"),
+    "soft_wind": binary_sensor.binary_sensor_schema(icon="mdi:weather-windy", entity_category="diagnostic"),
+}
+
 SENSOR_SCHEMAS = {
     "compressor_frequency": sensor.sensor_schema(
         unit_of_measurement="Hz", accuracy_decimals=0, state_class="measurement", icon="mdi:sine-wave",
@@ -88,6 +96,7 @@ SENSOR_SCHEMAS = {
 }
 
 TEXT_SENSOR_SCHEMAS = {
+    "generator_mode": text_sensor.text_sensor_schema(icon="mdi:transmission-tower", entity_category="diagnostic"),
     "outdoor_unit_status": text_sensor.text_sensor_schema(icon="mdi:heat-pump", entity_category="diagnostic"),
     "error_flags": text_sensor.text_sensor_schema(icon="mdi:alert-circle-outline", entity_category="diagnostic"),
     "error_codes": text_sensor.text_sensor_schema(icon="mdi:alert-circle", entity_category="diagnostic"),
@@ -198,6 +207,7 @@ CONFIG_SCHEMA = cv.All(
         cv.Optional(CONF_COMPRESSOR_RUNNING): binary_sensor.binary_sensor_schema(
             device_class="running",
         ),
+        **{cv.Optional(key): schema for key, schema in BINARY_SENSOR_SCHEMAS.items()},
         **{cv.Optional(key): schema for key, schema in SENSOR_SCHEMAS.items()},
         **{cv.Optional(key): schema for key, schema in TEXT_SENSOR_SCHEMAS.items()},
     })
@@ -320,6 +330,10 @@ async def to_code(config):
     if compressor_running := config.get(CONF_COMPRESSOR_RUNNING):
         sens = await binary_sensor.new_binary_sensor(compressor_running)
         cg.add(var.set_compressor_running_sensor(sens))
+    for key in BINARY_SENSOR_SCHEMAS:
+        if key in config:
+            sens = await binary_sensor.new_binary_sensor(config[key])
+            cg.add(getattr(var, f"set_{key}_binary_sensor")(sens))
     for key in SENSOR_SCHEMAS:
         if key in config:
             sens = await sensor.new_sensor(config[key])

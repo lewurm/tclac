@@ -186,6 +186,7 @@ on your model before using them in automations.
 | Key | Frame byte(s) | Interpretation | TAC-09CHSD/TPG11 heating example |
 |---|---|---|---|
 | `indoor_coil_temperature` | 30, 18 bit 5 | Indoor heat exchanger estimate, `(4 * b30 + ((b18 >> 4) & 2) - 200) / 10` °C | 41.0 °C |
+| `frost_protection` | 32 bit 7 | 8 °C heating setting, **not** an active defrost cycle | Off |
 | `indoor_fan_speed` | 34 | Raw speed, scale unknown | 90 |
 | `outdoor_temperature` | 35 | Outdoor air, `b - 20` °C | 2 °C |
 | `outdoor_coil_temperature` | 36 | Outdoor heat exchanger, `b - 20` °C | 0 °C |
@@ -198,9 +199,20 @@ on your model before using them in automations.
 | `error_codes` | 16, 41–44, 56–59, 65–66 if present | [Stock numeric codes](https://github.com/kralonur/tcl-ac-original-module-esphome/blob/75f9ec6/firmware/components/tcl_ac/ac_report.h#L33-L73), comma-separated in ascending order | `None` |
 | `supply_voltage` | 45 | Supply voltage in V | 223 V |
 | `supply_current` | 46 | Estimated current, one count per A (unconfirmed) | 2 A |
+| `generator_mode` | 47 bits 0–1 | Reported power limit setting: Off, L1, L2, L3 | Off |
+| `filter_blocked` | 50 bit 1 | Possible filter reminder, not a confirmed blockage | Off |
+| `filter_alarm_enabled` | 50 bit 2 | Filter reminder setting | Off |
+| `self_clean` | 50 bit 3 | Self-clean active | Off |
+| `soft_wind` | 50 bit 5 | Soft wind setting | Off |
 | `vertical_louver_status` | 51 | Reported position or swing range | Full swing |
 | `horizontal_louver_status` | 52 | Reported position or swing range | Full swing |
 | `diagnostic_hex` | 0–last | Full validated reply, from `BB` through the XOR checksum | 61 bytes |
+
+Feature flags are read-only and model-dependent; `FF` in the corresponding
+byte is treated as unavailable, not as all features enabled. A zero does not
+establish that a feature is supported. In particular, the `filter_blocked`
+interpretation comes from the [Rheem decoder](https://github.com/bencatkinson/esphome-tcl-heatpump/blob/main/docs/byte-map.md)
+and has not been verified on the TAC-09.
 
 `error_codes` follows the WL6U firmware's reporting bits. Code 1 is only listed
 once. Bit 7 masks each individual group in bytes 56–59. `None` means no mapped

@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 // Byte offsets and bit masks of the TCL UART protocol, shared by the frame
@@ -97,6 +98,16 @@ class StatusFrame {
     float supply_voltage() const { return data_[45] == 0 ? NAN : data_[45]; }
     uint8_t supply_current() const { return data_[46]; }
 
+    std::optional<bool> frost_protection() const { return flag_(32, 0x80); }
+    std::optional<bool> filter_blocked() const { return flag_(50, 0x02); }
+    std::optional<bool> filter_alarm_enabled() const { return flag_(50, 0x04); }
+    std::optional<bool> self_clean() const { return flag_(50, 0x08); }
+    std::optional<bool> soft_wind() const { return flag_(50, 0x20); }
+    const char *generator_mode() const {
+        static constexpr const char *levels[] = {"Off", "L1", "L2", "L3"};
+        return data_[47] == 0xFF ? "Unknown" : levels[data_[47] & 3];
+    }
+
     // Range and fixed position are separate fields. Read the one selected
     // by the swing bits; never use feedback to overwrite saved commands.
     const char *vertical_louver_status() const {
@@ -148,6 +159,11 @@ class StatusFrame {
     }
 
  private:
+    std::optional<bool> flag_(unsigned index, uint8_t mask) const {
+        if (data_[index] == 0xFF) return std::nullopt;  // Unsupported on some variants.
+        return (data_[index] & mask) != 0;
+    }
+
     template<unsigned N> static const char *lookup_(const char *const (&options)[N], uint8_t field) {
         const unsigned code = field & 7;
         return code < N ? options[code] : "Unknown";

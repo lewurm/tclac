@@ -36,6 +36,29 @@ static void test_idle_capture() {
     assert(std::strcmp(status.horizontal_louver_status(), "Center") == 0);
 }
 
+static void test_feature_flags() {
+    uint8_t frame[61]{};
+    const StatusFrame status(frame);
+    frame[32] = 0x42;
+    frame[50] = 0x40;  // Capability bit alone does not mean cleaning.
+    assert(status.frost_protection() == false && status.self_clean() == false);
+    assert(status.filter_blocked() == false && status.filter_alarm_enabled() == false);
+    assert(status.soft_wind() == false);
+    assert(std::strcmp(status.generator_mode(), "Off") == 0);
+    frame[32] = 0xC2;
+    frame[47] = 0xA2;
+    frame[50] = 0x06;
+    assert(status.frost_protection() == true && status.self_clean() == false);
+    assert(status.filter_blocked() == true && status.filter_alarm_enabled() == true);
+    assert(std::strcmp(status.generator_mode(), "L2") == 0);
+    frame[50] = 0x28;
+    assert(status.filter_blocked() == false && status.self_clean() == true && status.soft_wind() == true);
+    frame[32] = frame[47] = frame[50] = 0xFF;
+    assert(!status.frost_protection().has_value() && !status.self_clean().has_value());
+    assert(!status.filter_blocked().has_value() && !status.filter_alarm_enabled().has_value());
+    assert(!status.soft_wind().has_value() && std::strcmp(status.generator_mode(), "Unknown") == 0);
+}
+
 static void test_error_codes() {
     uint8_t frame[68]{};
     const StatusFrame status(frame);
@@ -67,6 +90,7 @@ static void test_error_codes() {
 }
 
 int main() {
+    test_feature_flags();
     test_error_codes();
     test_idle_capture();
     // TAC-09CHSD/TPG11, heating, 24 °C setpoint, both axes swinging.

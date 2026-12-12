@@ -136,6 +136,19 @@ climate:
       name: "TCL AC Supply Current (estimate)"
     outdoor_unit_status:
       name: "TCL AC Outdoor Unit Status"
+    # Read-only feature flags; actual support varies by appliance.
+    frost_protection:
+      name: "TCL AC Frost Protection"
+    filter_blocked:
+      name: "TCL AC Filter Flag"
+    filter_alarm_enabled:
+      name: "TCL AC Filter Alarm Enabled"
+    self_clean:
+      name: "TCL AC Self Clean"
+    soft_wind:
+      name: "TCL AC Soft Wind"
+    generator_mode:
+      name: "TCL AC Generator Mode"
     error_flags:
       name: "TCL AC Error Flags"
     error_codes:

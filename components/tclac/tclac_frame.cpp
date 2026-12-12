@@ -132,6 +132,14 @@ void TclacClimate::readData() {
     }
 }
 
+static void publish_flag(binary_sensor::BinarySensor *sensor, std::optional<bool> value) {
+    if (sensor == nullptr) return;
+    if (value.has_value())
+        sensor->publish_state(*value);
+    else if (sensor->has_state())
+        sensor->invalidate_state();
+}
+
 void TclacClimate::publish_diagnostics_(const StatusFrame &status) {
     // Frequency filters may consult the running state from this same frame.
     if (this->compressor_running_sensor_ != nullptr)
@@ -154,6 +162,13 @@ void TclacClimate::publish_diagnostics_(const StatusFrame &status) {
         this->supply_voltage_sensor_->publish_state(status.supply_voltage());
     if (this->supply_current_sensor_ != nullptr)
         this->supply_current_sensor_->publish_state(status.supply_current());
+    publish_flag(this->frost_protection_binary_sensor_, status.frost_protection());
+    publish_flag(this->filter_blocked_binary_sensor_, status.filter_blocked());
+    publish_flag(this->filter_alarm_enabled_binary_sensor_, status.filter_alarm_enabled());
+    publish_flag(this->self_clean_binary_sensor_, status.self_clean());
+    publish_flag(this->soft_wind_binary_sensor_, status.soft_wind());
+    if (this->generator_mode_text_sensor_ != nullptr)
+        this->generator_mode_text_sensor_->publish_state(status.generator_mode());
     if (this->outdoor_unit_status_text_sensor_ != nullptr)
         this->outdoor_unit_status_text_sensor_->publish_state(status.outdoor_unit_status());
     if (this->vertical_louver_status_text_sensor_ != nullptr)
