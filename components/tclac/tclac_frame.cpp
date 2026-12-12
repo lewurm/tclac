@@ -29,25 +29,28 @@ void TclacClimate::loop() {
     dataRX[3] = esphome::uart::UARTDevice::read();
     dataRX[4] = esphome::uart::UARTDevice::read();
 
-    // dataRX[4] is the payload length byte; only these three total frame
-    // sizes are legitimate. Trusting an arbitrary value here (e.g. line
-    // noise) would let read_array() write past the 68-byte dataRX buffer.
-    if (dataRX[4] != 0x37 && dataRX[4] != 0x3b && dataRX[4] != 0x3e) {
+    // Reject unsupported lengths before reading into the fixed RX buffer.
+    const auto total_size = StatusFrame::wire_size(dataRX[4]);
+    if (total_size == 0 || total_size > sizeof(dataRX)) {
         ESP_LOGW(TAG, "Bad frame length 0x%02X, dropped", dataRX[4]);
         return;
     }
 
-    uint8_t payload_size = dataRX[4] + 1;
-    if (!esphome::uart::UARTDevice::read_array(dataRX + 5, payload_size)) {
+    if (!esphome::uart::UARTDevice::read_array(dataRX + StatusFrame::HEADER_SIZE,
+                                                total_size - StatusFrame::HEADER_SIZE)) {
         ESP_LOGW(TAG, "Frame read timeout, dropped");
         return;
     }
 
-    uint8_t total_size = 5 + payload_size;
-    uint8_t check = getChecksum(dataRX, total_size);
+    const uint8_t check = getChecksum(dataRX, total_size);
     if (check != dataRX[total_size - 1]) {
         ESP_LOGD(TAG, "Bad checksum: calc=%02X got=%02X", check, dataRX[total_size - 1]);
         return;
+    }
+    if (this->diagnostic_hex_text_sensor_ != nullptr) {
+        // Include the header and checksum, but not stale bytes from a longer reply.
+        char hex[format_hex_pretty_size(sizeof(dataRX))];
+        this->diagnostic_hex_text_sensor_->publish_state(format_hex_pretty_to(hex, dataRX, total_size, ' '));
     }
     this->readData();
 }
@@ -161,11 +164,6 @@ void TclacClimate::publish_diagnostics_(const StatusFrame &status) {
         char hex[format_hex_pretty_size(StatusFrame::ERROR_FLAGS_SIZE)];
         this->error_flags_text_sensor_->publish_state(
             format_hex_pretty_to(hex, status.error_flags(), StatusFrame::ERROR_FLAGS_SIZE, ' '));
-    }
-    if (this->diagnostic_hex_text_sensor_ != nullptr) {
-        char hex[format_hex_pretty_size(StatusFrame::DIAGNOSTIC_SIZE)];
-        this->diagnostic_hex_text_sensor_->publish_state(
-            format_hex_pretty_to(hex, status.diagnostic_bytes(), StatusFrame::DIAGNOSTIC_SIZE, ' '));
     }
 }
 

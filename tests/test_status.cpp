@@ -18,6 +18,11 @@ int main() {
         0x9D,
     };
     static_assert(sizeof(frame) == 61);
+    assert(StatusFrame::wire_size(frame[4]) == sizeof(frame));  // Includes 0xBB and the final 0x9D.
+    static_assert(StatusFrame::wire_size(0x3B) == 65);
+    static_assert(StatusFrame::wire_size(0x3E) == 68);
+    static_assert(StatusFrame::wire_size(0x38) == 0);
+    static_assert(StatusFrame::wire_size(0xFF) == 0);
     uint8_t checksum = 0;
     for (auto byte : frame)
         checksum ^= byte;
@@ -39,8 +44,6 @@ int main() {
     assert(std::strcmp(status.vertical_louver_status(), "Full swing") == 0);
     assert(std::strcmp(status.horizontal_louver_status(), "Full swing") == 0);
     assert(status.error_flags() == frame + 41 && StatusFrame::ERROR_FLAGS_SIZE == 4);
-    assert(status.diagnostic_bytes() == frame + 34);
-    assert(status.diagnostic_bytes() + StatusFrame::DIAGNOSTIC_SIZE == frame + sizeof(frame) - 1);
 
     // Only bits 2 and 3 of byte 18 contribute to temperature.
     frame[17] = 0x70;

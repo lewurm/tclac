@@ -173,8 +173,8 @@ is 0.1 °C for the measured temperature and 1 °C for the setpoint.
 
 For example, `78 23` means **28.0 °C**. No room-specific offset is applied.
 Compare against a thermometer at the indoor unit's air intake rather than in
-the discharge air or across the room. To capture these bytes, add
-`debug: {direction: RX}` under `uart:` with DEBUG logging.
+the discharge air or across the room. To capture these bytes, enable
+`diagnostic_hex` or add `debug: {direction: RX}` under `uart:` with DEBUG logging.
 
 ### Experimental diagnostic entities
 
@@ -199,7 +199,11 @@ on your model before using them in automations.
 | `supply_current` | 46 | Estimated current, one count per A (unconfirmed) | 2 A |
 | `vertical_louver_status` | 51 | Reported position or swing range | Full swing |
 | `horizontal_louver_status` | 52 | Reported position or swing range | Full swing |
-| `diagnostic_hex` | 34–59 | Raw hex, excluding the checksum | 26 bytes |
+| `diagnostic_hex` | 0–last | Full validated reply, from `BB` through the XOR checksum | 61 bytes |
+
+`diagnostic_hex` uses space-separated hex pairs. Depending on the model, it
+contains 61, 65 or 68 bytes. The earlier 26-byte diagnostic block is now at
+indices 34–59 of the full reply.
 
 Bytes 35, 37 and 45 report `unknown` for a raw zero. A zero in byte 36 can
 mean −20 °C unless all three outdoor temperature bytes are zero, in which

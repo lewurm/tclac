@@ -49,6 +49,14 @@ class StatusFrame {
  public:
     explicit StatusFrame(const uint8_t *frame) : data_(frame) {}
 
+    // Byte 4 counts only the payload, not the header or trailing XOR byte.
+    static constexpr unsigned HEADER_SIZE = 5;
+    static constexpr unsigned wire_size(uint8_t payload_size) {
+        return payload_size == 0x37 || payload_size == 0x3B || payload_size == 0x3E
+                   ? HEADER_SIZE + payload_size + 1
+                   : 0;
+    }
+
     float current_temperature() const {
         // TCL packs tenths of a degree into ten bits. The other six bits of
         // byte 18 are unrelated flags, not the low byte of a 16-bit value.
@@ -100,9 +108,7 @@ class StatusFrame {
     }
 
     static constexpr unsigned ERROR_FLAGS_SIZE = 4;
-    static constexpr unsigned DIAGNOSTIC_SIZE = 26;
     const uint8_t *error_flags() const { return data_ + 41; }
-    const uint8_t *diagnostic_bytes() const { return data_ + 34; }
 
  private:
     template<unsigned N> static const char *lookup_(const char *const (&options)[N], uint8_t field) {
