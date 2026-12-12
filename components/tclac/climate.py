@@ -37,7 +37,7 @@ DEPENDENCIES = ["climate", "uart"]
 TCLAC_MIN_TEMPERATURE = 16.0
 TCLAC_MAX_TEMPERATURE = 31.0
 TCLAC_TARGET_TEMPERATURE_STEP = 1.0
-TCLAC_CURRENT_TEMPERATURE_STEP = 1.0
+TCLAC_CURRENT_TEMPERATURE_STEP = 0.1
 
 CONF_DISPLAY = "show_display"
 CONF_VERTICAL_AIRFLOW = "vertical_airflow"
@@ -45,8 +45,51 @@ CONF_HORIZONTAL_AIRFLOW = "horizontal_airflow"
 CONF_VERTICAL_SWING_MODE = "vertical_swing_mode"
 CONF_HORIZONTAL_SWING_MODE = "horizontal_swing_mode"
 CONF_COMPRESSOR_RUNNING = "compressor_running"
-CONF_COMPRESSOR_FREQUENCY = "compressor_frequency"
-CONF_DIAGNOSTIC_HEX = "diagnostic_hex"
+
+
+def temperature_schema(decimals=0):
+    return sensor.sensor_schema(
+        device_class="temperature",
+        unit_of_measurement="°C",
+        accuracy_decimals=decimals,
+        state_class="measurement",
+        entity_category="diagnostic",
+    )
+
+
+# Keys match the C++ SUB_SENSOR / SUB_TEXT_SENSOR setters. Only create
+# entities explicitly requested by the device configuration.
+SENSOR_SCHEMAS = {
+    "compressor_frequency": sensor.sensor_schema(
+        unit_of_measurement="Hz", accuracy_decimals=0, state_class="measurement", icon="mdi:sine-wave",
+    ),
+    "indoor_coil_temperature": temperature_schema(decimals=1),
+    "outdoor_temperature": temperature_schema(),
+    "outdoor_coil_temperature": temperature_schema(),
+    "discharge_temperature": temperature_schema(),
+    "indoor_fan_speed": sensor.sensor_schema(
+        accuracy_decimals=0, state_class="measurement", icon="mdi:fan", entity_category="diagnostic",
+    ),
+    "outdoor_fan_speed": sensor.sensor_schema(
+        accuracy_decimals=0, state_class="measurement", icon="mdi:fan", entity_category="diagnostic",
+    ),
+    "supply_voltage": sensor.sensor_schema(
+        device_class="voltage", unit_of_measurement="V", accuracy_decimals=0,
+        state_class="measurement", entity_category="diagnostic",
+    ),
+    "supply_current": sensor.sensor_schema(
+        device_class="current", unit_of_measurement="A", accuracy_decimals=0,
+        state_class="measurement", entity_category="diagnostic",
+    ),
+}
+
+TEXT_SENSOR_SCHEMAS = {
+    "outdoor_unit_status": text_sensor.text_sensor_schema(icon="mdi:heat-pump", entity_category="diagnostic"),
+    "error_flags": text_sensor.text_sensor_schema(icon="mdi:alert-circle-outline", entity_category="diagnostic"),
+    "vertical_louver_status": text_sensor.text_sensor_schema(icon="mdi:swap-vertical", entity_category="diagnostic"),
+    "horizontal_louver_status": text_sensor.text_sensor_schema(icon="mdi:swap-horizontal", entity_category="diagnostic"),
+    "diagnostic_hex": text_sensor.text_sensor_schema(icon="mdi:chip"),
+}
 
 SUPPORTED_FAN_MODES_OPTIONS = {
     "AUTO":    ClimateMode.CLIMATE_FAN_AUTO,
@@ -150,15 +193,8 @@ CONFIG_SCHEMA = cv.All(
         cv.Optional(CONF_COMPRESSOR_RUNNING): binary_sensor.binary_sensor_schema(
             device_class="running",
         ),
-        cv.Optional(CONF_COMPRESSOR_FREQUENCY): sensor.sensor_schema(
-            unit_of_measurement="Hz",
-            accuracy_decimals=0,
-            state_class="measurement",
-            icon="mdi:sine-wave",
-        ),
-        cv.Optional(CONF_DIAGNOSTIC_HEX): text_sensor.text_sensor_schema(
-            icon="mdi:chip",
-        ),
+        **{cv.Optional(key): schema for key, schema in SENSOR_SCHEMAS.items()},
+        **{cv.Optional(key): schema for key, schema in TEXT_SENSOR_SCHEMAS.items()},
     })
     .extend(uart.UART_DEVICE_SCHEMA)
     .extend(cv.COMPONENT_SCHEMA),
@@ -279,9 +315,11 @@ async def to_code(config):
     if compressor_running := config.get(CONF_COMPRESSOR_RUNNING):
         sens = await binary_sensor.new_binary_sensor(compressor_running)
         cg.add(var.set_compressor_running_sensor(sens))
-    if compressor_frequency := config.get(CONF_COMPRESSOR_FREQUENCY):
-        sens = await sensor.new_sensor(compressor_frequency)
-        cg.add(var.set_compressor_frequency_sensor(sens))
-    if diagnostic_hex := config.get(CONF_DIAGNOSTIC_HEX):
-        sens = await text_sensor.new_text_sensor(diagnostic_hex)
-        cg.add(var.set_diagnostic_hex_sensor(sens))
+    for key in SENSOR_SCHEMAS:
+        if key in config:
+            sens = await sensor.new_sensor(config[key])
+            cg.add(getattr(var, f"set_{key}_sensor")(sens))
+    for key in TEXT_SENSOR_SCHEMAS:
+        if key in config:
+            sens = await text_sensor.new_text_sensor(config[key])
+            cg.add(getattr(var, f"set_{key}_text_sensor")(sens))

@@ -4,9 +4,9 @@
  * Based on work by Miguel Ángel López, xaxexa, I-am-nightingale
  **/
 #include <cmath>
-#include <cstdio>
 #include <cstring>
 
+#include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 #include "tclac.h"
 
@@ -57,7 +57,8 @@ void TclacClimate::update() {
 }
 
 void TclacClimate::readData() {
-    current_temperature = ((float)((dataRX[17] << 8) | dataRX[18]) / 374.0f - 32.0f) / 1.8f;
+    const StatusFrame status(dataRX);
+    current_temperature = status.current_temperature();
     target_temperature = (dataRX[FAN_SPEED_POS] & SET_TEMP_MASK) + 16;
 
     if (dataRX[MODE_POS] & (1 << 4)) {
@@ -113,27 +114,7 @@ void TclacClimate::readData() {
         this->preset     = ClimatePreset::CLIMATE_PRESET_NONE;
     }
 
-    // Report the compressor state from the frame, not from the requested HVAC mode.
-    if (this->compressor_running_sensor_ != nullptr)
-        this->compressor_running_sensor_->publish_state(dataRX[COMPRESSOR_RUNNING_POS] != 0);
-
-    if (this->compressor_frequency_sensor_ != nullptr) {
-        const uint8_t frequency = dataRX[COMPRESSOR_FREQUENCY_POS];
-        this->compressor_frequency_sensor_->publish_state(frequency == 0 ? NAN : frequency);
-    }
-
-    if (this->diagnostic_hex_sensor_ != nullptr) {
-        char hex[(DIAGNOSTIC_END_POS - DIAGNOSTIC_START_POS + 1) * 3]{};
-        size_t offset = 0;
-        for (uint8_t pos = DIAGNOSTIC_START_POS; pos <= DIAGNOSTIC_END_POS; pos++) {
-            const int written = std::snprintf(hex + offset, sizeof(hex) - offset,
-                                              pos == DIAGNOSTIC_START_POS ? "%02X" : " %02X", dataRX[pos]);
-            if (written <= 0)
-                break;
-            offset += written;
-        }
-        this->diagnostic_hex_sensor_->publish_state(hex);
-    }
+    this->publish_diagnostics_(status);
 
     this->publish_state();
     this->publish_louver_selects_();
@@ -145,6 +126,46 @@ void TclacClimate::readData() {
         this->takeControl();
     } else {
         allow_take_control = true;
+    }
+}
+
+void TclacClimate::publish_diagnostics_(const StatusFrame &status) {
+    // Frequency filters may consult the running state from this same frame.
+    if (this->compressor_running_sensor_ != nullptr)
+        this->compressor_running_sensor_->publish_state(status.compressor_running());
+    if (this->compressor_frequency_sensor_ != nullptr)
+        this->compressor_frequency_sensor_->publish_state(status.compressor_frequency());
+    if (this->indoor_coil_temperature_sensor_ != nullptr)
+        this->indoor_coil_temperature_sensor_->publish_state(status.indoor_coil_temperature());
+    if (this->outdoor_temperature_sensor_ != nullptr)
+        this->outdoor_temperature_sensor_->publish_state(status.outdoor_temperature());
+    if (this->outdoor_coil_temperature_sensor_ != nullptr)
+        this->outdoor_coil_temperature_sensor_->publish_state(status.outdoor_coil_temperature());
+    if (this->discharge_temperature_sensor_ != nullptr)
+        this->discharge_temperature_sensor_->publish_state(status.discharge_temperature());
+    if (this->indoor_fan_speed_sensor_ != nullptr)
+        this->indoor_fan_speed_sensor_->publish_state(status.indoor_fan_speed());
+    if (this->outdoor_fan_speed_sensor_ != nullptr)
+        this->outdoor_fan_speed_sensor_->publish_state(status.outdoor_fan_speed());
+    if (this->supply_voltage_sensor_ != nullptr)
+        this->supply_voltage_sensor_->publish_state(status.supply_voltage());
+    if (this->supply_current_sensor_ != nullptr)
+        this->supply_current_sensor_->publish_state(status.supply_current());
+    if (this->outdoor_unit_status_text_sensor_ != nullptr)
+        this->outdoor_unit_status_text_sensor_->publish_state(status.outdoor_unit_status());
+    if (this->vertical_louver_status_text_sensor_ != nullptr)
+        this->vertical_louver_status_text_sensor_->publish_state(status.vertical_louver_status());
+    if (this->horizontal_louver_status_text_sensor_ != nullptr)
+        this->horizontal_louver_status_text_sensor_->publish_state(status.horizontal_louver_status());
+    if (this->error_flags_text_sensor_ != nullptr) {
+        char hex[format_hex_pretty_size(StatusFrame::ERROR_FLAGS_SIZE)];
+        this->error_flags_text_sensor_->publish_state(
+            format_hex_pretty_to(hex, status.error_flags(), StatusFrame::ERROR_FLAGS_SIZE, ' '));
+    }
+    if (this->diagnostic_hex_text_sensor_ != nullptr) {
+        char hex[format_hex_pretty_size(StatusFrame::DIAGNOSTIC_SIZE)];
+        this->diagnostic_hex_text_sensor_->publish_state(
+            format_hex_pretty_to(hex, status.diagnostic_bytes(), StatusFrame::DIAGNOSTIC_SIZE, ' '));
     }
 }
 

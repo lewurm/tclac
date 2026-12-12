@@ -5,6 +5,13 @@ on:
   pull_request:
 
 jobs:
+  protocol:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test status decoding
+        run: g++ -std=c++17 -Wall -Wextra -Werror tests/test_status.cpp -o /tmp/test_status && /tmp/test_status
+
   compile:
     runs-on: ubuntu-latest
     strategy:

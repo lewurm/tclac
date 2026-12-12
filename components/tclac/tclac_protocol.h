@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cmath>
+#include <cstdint>
+
 // Byte offsets and bit masks of the TCL UART protocol, shared by the frame
 // decoder (readData) and encoder (takeControl) in tclac_frame.cpp.
 
@@ -38,9 +41,76 @@
 #define SWING_BOTH          0b01100000
 #define SWING_MODE_MASK     0b01100000
 
-// Frame offsets, before the checksum even in the shortest (61-byte) response.
-// Compressor field meanings may vary by model; see README.md for hardware tests.
-#define DIAGNOSTIC_START_POS        34
-#define COMPRESSOR_FREQUENCY_POS    39
-#define COMPRESSOR_RUNNING_POS      46
-#define DIAGNOSTIC_END_POS          59
+namespace esphome::tclac {
+
+// Read-only view of a length- and checksum-validated status reply. Offsets
+// count from 0xBB; even the 61-byte variant has data through byte 59.
+class StatusFrame {
+ public:
+    explicit StatusFrame(const uint8_t *frame) : data_(frame) {}
+
+    float current_temperature() const {
+        // TCL packs tenths of a degree into ten bits. The other six bits of
+        // byte 18 are unrelated flags, not the low byte of a 16-bit value.
+        const int raw = (data_[17] << 2) | ((data_[18] >> 2) & 3);
+        return (raw - 200) / 10.0f;
+    }
+
+    float indoor_coil_temperature() const {
+        return (data_[30] * 4 - 200) / 10.0f;
+    }
+    uint8_t indoor_fan_speed() const { return data_[34]; }
+    float outdoor_temperature() const { return data_[35] == 0 ? NAN : data_[35] - 20.0f; }
+    float outdoor_coil_temperature() const {
+        // Zero can mean -20 °C at the coil, but an empty outdoor block
+        // should not turn into a constant -20 °C reading.
+        if (data_[35] == 0 && data_[36] == 0 && data_[37] == 0)
+            return NAN;
+        return data_[36] - 20.0f;
+    }
+    float discharge_temperature() const { return data_[37] == 0 ? NAN : data_[37] - 20.0f; }
+    uint8_t outdoor_fan_speed() const { return data_[38]; }
+    float compressor_frequency() const { return data_[39] == 0 ? NAN : data_[39]; }
+    bool compressor_running() const {
+        // Retain the original activity indication, but don't lose a positive
+        // frequency when the coarse current reading drops below one count.
+        return data_[39] != 0 || data_[46] != 0;
+    }
+    const char *outdoor_unit_status() const {
+        switch (data_[40] & 0x0F) {
+            case 0x00: return "Idle";
+            case 0x0A: return (data_[40] & 0x40) ? "Heating" : "Running";
+            default:   return "Unknown";
+        }
+    }
+    float supply_voltage() const { return data_[45] == 0 ? NAN : data_[45]; }
+    uint8_t supply_current() const { return data_[46]; }
+
+    // Range and fixed position are separate fields. Read the one selected
+    // by the swing bits; never use feedback to overwrite saved commands.
+    const char *vertical_louver_status() const {
+        static constexpr const char *positions[] = {"Unknown", "Max up", "Up", "Center", "Down", "Max down"};
+        static constexpr const char *ranges[] = {"Unknown", "Full swing", "Upper swing", "Lower swing"};
+        return (data_[SWING_POS] & SWING_VERTICAL) ? lookup_(ranges, data_[51] >> 3) : lookup_(positions, data_[51]);
+    }
+    const char *horizontal_louver_status() const {
+        static constexpr const char *positions[] = {"Unknown", "Max left", "Left", "Center", "Right", "Max right"};
+        static constexpr const char *ranges[] = {"Unknown", "Full swing", "Left swing", "Center swing", "Right swing"};
+        return (data_[SWING_POS] & SWING_HORIZONTAL) ? lookup_(ranges, data_[52] >> 3) : lookup_(positions, data_[52]);
+    }
+
+    static constexpr unsigned ERROR_FLAGS_SIZE = 4;
+    static constexpr unsigned DIAGNOSTIC_SIZE = 26;
+    const uint8_t *error_flags() const { return data_ + 41; }
+    const uint8_t *diagnostic_bytes() const { return data_ + 34; }
+
+ private:
+    template<unsigned N> static const char *lookup_(const char *const (&options)[N], uint8_t field) {
+        const unsigned code = field & 7;
+        return code < N ? options[code] : "Unknown";
+    }
+
+    const uint8_t *data_;
+};
+
+}  // namespace esphome::tclac

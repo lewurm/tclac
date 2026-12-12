@@ -117,6 +117,31 @@ climate:
                 ++id(compressor_start_count);
                 id(ac_compressor_starts).publish_state(id(compressor_start_count));
               }
+    indoor_coil_temperature:
+      name: "TCL AC Indoor Coil Temperature"
+    outdoor_temperature:
+      name: "TCL AC Outdoor Temperature"
+    outdoor_coil_temperature:
+      name: "TCL AC Outdoor Coil Temperature"
+    discharge_temperature:
+      name: "TCL AC Discharge Temperature"
+    # Leave fan speeds unscaled until the units are confirmed.
+    indoor_fan_speed:
+      name: "TCL AC Indoor Fan Speed (raw)"
+    outdoor_fan_speed:
+      name: "TCL AC Outdoor Fan Speed (raw)"
+    supply_voltage:
+      name: "TCL AC Supply Voltage"
+    supply_current:
+      name: "TCL AC Supply Current (estimate)"
+    outdoor_unit_status:
+      name: "TCL AC Outdoor Unit Status"
+    error_flags:
+      name: "TCL AC Error Flags"
+    vertical_louver_status:
+      name: "TCL AC Vertical Louver Feedback"
+    horizontal_louver_status:
+      name: "TCL AC Horizontal Louver Feedback"
     diagnostic_hex:
       name: "TCL AC Diagnostic Hex"
 

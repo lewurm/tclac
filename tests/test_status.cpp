@@ -1,0 +1,90 @@
+// Standalone protocol checks: no ESPHome runtime or serial hardware required.
+#include "../components/tclac/tclac_protocol.h"
+
+#include <cassert>
+#include <cstring>
+
+using esphome::tclac::StatusFrame;
+
+int main() {
+    // TAC-09CHSD/TPG11, heating, 24 °C setpoint, both axes swinging.
+    uint8_t frame[] = {
+        0xBB, 0x01, 0x00, 0x04, 0x37, 0x04, 0x00, 0x34, 0x88, 0x00,
+        0x60, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x78, 0x23, 0x88,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x98, 0xFF, 0x42, 0x00, 0x5A, 0x16, 0x14, 0x56, 0x53, 0x1E,
+        0xCA, 0x00, 0x00, 0x00, 0x00, 0xDF, 0x02, 0x00, 0x00, 0x54,
+        0x40, 0x08, 0x08, 0x00, 0x00, 0x7A, 0x00, 0x00, 0x00, 0x00,
+        0x9D,
+    };
+    static_assert(sizeof(frame) == 61);
+    uint8_t checksum = 0;
+    for (auto byte : frame)
+        checksum ^= byte;
+    assert(checksum == 0);
+
+    const StatusFrame status(frame);
+    assert(status.current_temperature() == 28.0f);
+    assert(status.indoor_coil_temperature() == 40.8f);
+    assert(status.outdoor_temperature() == 2.0f);
+    assert(status.outdoor_coil_temperature() == 0.0f);
+    assert(status.discharge_temperature() == 66.0f);
+    assert(status.indoor_fan_speed() == 90);
+    assert(status.outdoor_fan_speed() == 83);
+    assert(status.supply_voltage() == 223);
+    assert(status.supply_current() == 2);
+    assert(status.compressor_frequency() == 30);
+    assert(status.compressor_running());
+    assert(std::strcmp(status.outdoor_unit_status(), "Heating") == 0);
+    assert(std::strcmp(status.vertical_louver_status(), "Full swing") == 0);
+    assert(std::strcmp(status.horizontal_louver_status(), "Full swing") == 0);
+    assert(status.error_flags() == frame + 41 && StatusFrame::ERROR_FLAGS_SIZE == 4);
+    assert(status.diagnostic_bytes() == frame + 34);
+    assert(status.diagnostic_bytes() + StatusFrame::DIAGNOSTIC_SIZE == frame + sizeof(frame) - 1);
+
+    // Only bits 2 and 3 of byte 18 contribute to temperature.
+    frame[17] = 0x70;
+    frame[18] = 0x08;
+    assert(status.current_temperature() == 25.0f);
+    frame[18] |= 0xF3;
+    assert(status.current_temperature() == 25.0f);
+    frame[18] = 0x0C;
+    assert(status.current_temperature() == 25.1f);
+    frame[17] = 49;
+    assert(status.current_temperature() == -0.1f);
+
+    // A sub-amp reading must not cause a false stop and a second start.
+    frame[46] = 0;
+    assert(status.compressor_running());
+    frame[39] = 0;
+    frame[40] = 0xC0;
+    assert(!status.compressor_running());
+    assert(std::isnan(status.compressor_frequency()));
+    assert(std::strcmp(status.outdoor_unit_status(), "Idle") == 0);
+    frame[46] = 1;
+    assert(status.compressor_running());  // Original activity flag without Hz.
+    frame[40] = 0x8A;
+    assert(std::strcmp(status.outdoor_unit_status(), "Running") == 0);
+    frame[40] = 0xFF;
+    assert(std::strcmp(status.outdoor_unit_status(), "Unknown") == 0);
+
+    frame[36] = 0;
+    assert(status.outdoor_coil_temperature() == -20.0f);
+    frame[35] = frame[37] = frame[45] = 0;
+    assert(std::isnan(status.outdoor_temperature()));
+    assert(std::isnan(status.outdoor_coil_temperature()));
+    assert(std::isnan(status.discharge_temperature()));
+    assert(std::isnan(status.supply_voltage()));
+
+    frame[10] = SWING_HORIZONTAL;
+    frame[51] = 0x13;  // Upper swing / fixed center.
+    frame[52] = 0xA1;  // Right swing / fixed max left; ignore high bit.
+    assert(std::strcmp(status.vertical_louver_status(), "Center") == 0);
+    assert(std::strcmp(status.horizontal_louver_status(), "Right swing") == 0);
+    frame[10] = SWING_VERTICAL;
+    assert(std::strcmp(status.vertical_louver_status(), "Upper swing") == 0);
+    assert(std::strcmp(status.horizontal_louver_status(), "Max left") == 0);
+    frame[51] = frame[52] = 0xFF;
+    assert(std::strcmp(status.vertical_louver_status(), "Unknown") == 0);
+    assert(std::strcmp(status.horizontal_louver_status(), "Unknown") == 0);
+}

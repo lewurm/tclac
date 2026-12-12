@@ -75,12 +75,20 @@ class TclacClimate : public climate::Climate, public esphome::uart::UARTDevice, 
         void set_compressor_running_sensor(binary_sensor::BinarySensor *sensor) {
             compressor_running_sensor_ = sensor;
         }
-        void set_compressor_frequency_sensor(sensor::Sensor *sensor) {
-            compressor_frequency_sensor_ = sensor;
-        }
-        void set_diagnostic_hex_sensor(text_sensor::TextSensor *sensor) {
-            diagnostic_hex_sensor_ = sensor;
-        }
+        SUB_SENSOR(compressor_frequency)
+        SUB_SENSOR(indoor_coil_temperature)
+        SUB_SENSOR(outdoor_temperature)
+        SUB_SENSOR(outdoor_coil_temperature)
+        SUB_SENSOR(discharge_temperature)
+        SUB_SENSOR(indoor_fan_speed)
+        SUB_SENSOR(outdoor_fan_speed)
+        SUB_SENSOR(supply_voltage)
+        SUB_SENSOR(supply_current)
+        SUB_TEXT_SENSOR(outdoor_unit_status)
+        SUB_TEXT_SENSOR(error_flags)
+        SUB_TEXT_SENSOR(vertical_louver_status)
+        SUB_TEXT_SENSOR(horizontal_louver_status)
+        SUB_TEXT_SENSOR(diagnostic_hex)
 
         AirflowVerticalDirection get_vertical_airflow() const { return vertical_direction_; }
         AirflowHorizontalDirection get_horizontal_airflow() const { return horizontal_direction_; }
@@ -118,18 +126,16 @@ class TclacClimate : public climate::Climate, public esphome::uart::UARTDevice, 
         HorizontalSwingDirection horizontal_swing_direction_;
         climate::ClimateSwingModeMask supported_swing_modes_{};
         void control(const climate::ClimateCall &call) override;
+        void publish_diagnostics_(const StatusFrame &status);
         // Push current state to the optional select / switch entities.
         // Each is a no-op unless its platform is compiled in.
         void publish_louver_selects_();
         void publish_switch_states_();
-        // Persist the four louver/swing-direction settings across reboots — the
-        // AC never reports vane position back, so it can't be re-synced.
+        // Persist commanded positions and ranges independently of model-specific feedback.
         void save_louver_prefs_();
         ESPPreferenceObject louver_pref_;
         bool louver_loaded_{false};
         binary_sensor::BinarySensor *compressor_running_sensor_{nullptr};
-        sensor::Sensor *compressor_frequency_sensor_{nullptr};
-        text_sensor::TextSensor *diagnostic_hex_sensor_{nullptr};
 #ifdef USE_SELECT
         select::Select *vertical_louver_select_{nullptr};
         select::Select *horizontal_louver_select_{nullptr};

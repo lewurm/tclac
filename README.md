@@ -10,13 +10,13 @@ This is a fork of [I-am-nightingale/tclac](https://github.com/I-am-nightingale/t
 - Reworked the runtime helper entities: dropped the upstream Force-config switch and swing selects; the beeper / display switches and the louver selects are back as optional `switch:` / `select:` platforms (see below), everything else is compile-time
 - Removed LED wiring and screen management logic unrelated to the AC protocol
 - Removed `force_mode` and `module_display` options
-- Fixed temperature precision (integer division bug in sensor formula)
+- Decode the packed room temperature in tenths of a degree and offer optional [status diagnostics](#experimental-diagnostic-entities)
 - Fixed uninitialized enum members in constructor (undefined behavior)
 - Added `initial_sync_done_` pattern: pushes compile-time `beeper` and `show_display` settings to the AC on the first UART response
 - Converted `climate.py` to async `to_code()`, applied all airflow/swing compile-time options
 - Fixed `VerticalSwingDirection` enum name mismatch between Python and C++ (`UPDOWN` -> `UP_DOWN`)
 - Made the component framework-neutral: builds warning-free under both the Arduino and ESP-IDF frameworks; added a GitHub Actions matrix (`tests/test.esp32-*.yaml`) that compiles it on every push
-- Added an optional `select:` platform exposing runtime **vertical/horizontal louver** entities; per axis the AC either sweeps (swing) or holds a fixed vane position — never both — and `takeControl()` now sends only the field that matches the current mode. The vane positions and swing ranges are persisted to flash (`setup()`), since the AC never reports them back
+- Added an optional `select:` platform exposing runtime **vertical/horizontal louver** entities; per axis the AC either sweeps (swing) or holds a fixed vane position — never both — and `takeControl()` now sends only the field that matches the current mode. The commanded positions and ranges are persisted to flash independently of any model-specific louver feedback
 - Added an optional `switch:` platform with **Beeper** and **Display** toggles; `show_display` is also synced back from the AC when the physical remote changes it
 - Fixed the `climate.tclac.set_{vertical,horizontal}_swing_direction` actions (Python called `set_swing_direction()`, the C++ `TEMPLATABLE_VALUE` macro exposes `set_direction()`)
 - Split the C++ by concern: `tclac_protocol.h` (byte offsets / bit masks), `tclac_airflow.h` (louver enums), `tclac_frame.cpp` (UART read/build), `tclac.cpp` (entity behaviour)
@@ -37,7 +37,7 @@ The AC unit must expose a UART interface. Depending on the model, this may requi
 - Data bits: 8
 - Parity: EVEN
 - Stop bits: 1
-- RX packet: 68 bytes, XOR checksum over bytes [0..66] = byte[67]
+- RX status packet: 61, 65 or 68 bytes; the last byte is the XOR of all preceding bytes
 - Poll packet sent every 5 seconds: `BB 00 01 04 02 01 00 BD`
 - TX command packet: 38 bytes, same XOR checksum scheme
 
@@ -161,20 +161,55 @@ climate:
 | `horizontal_airflow` | enum | `CENTER` | Fixed horizontal louver position (LAST, MAX_LEFT, LEFT, CENTER, RIGHT, MAX_RIGHT) |
 | `vertical_swing_mode` | enum | `UP_DOWN` | Vertical swing range (UP_DOWN, UPSIDE, DOWNSIDE) |
 | `horizontal_swing_mode` | enum | `LEFT_RIGHT` | Horizontal swing range (LEFT_RIGHT, LEFTSIDE, CENTER, RIGHTSIDE) |
-| `compressor_running` | binary sensor | — | Experimental compressor-state diagnostic |
-| `compressor_frequency` | sensor | — | Experimental compressor frequency in Hz; `unknown` when idle |
-| `diagnostic_hex` | text sensor | — | Experimental raw status bytes 34–59 as hexadecimal |
 
 Note: `"OFF"` in `supported_modes` and `supported_swing_modes` must be quoted. YAML parses bare `OFF` as boolean false.
 
+### Room temperature
+
+The climate entity reads a 10-bit value from bytes 17–18, not a 16-bit Fahrenheit
+reading. Only bits 2–3 of byte 18 belong to the temperature:
+`((b[17] * 4 + ((b[18] >> 2) & 3)) - 200) / 10.0` °C. The default display step
+is 0.1 °C for the measured temperature and 1 °C for the setpoint.
+
+For example, `78 23` means **28.0 °C**. No room-specific offset is applied.
+Compare against a thermometer at the indoor unit's air intake rather than in
+the discharge air or across the room. To capture these bytes, add
+`debug: {direction: RX}` under `uart:` with DEBUG logging.
+
 ### Experimental diagnostic entities
 
-@Anaximelis identified the compressor fields on a TAC-12CHSD/HCI and documented
-how to decode them in [sorz2122/tclac#1](https://github.com/sorz2122/tclac/pull/1).
-Diagnostic reporting has also been tested on the **TAC-09CHSD/TPG11**: in one
-capture, bytes 39 and 46 were both `00` (frequency unknown, compressor reported
-off). On other revisions, compare the readings with actual compressor activity
-before using them in automations.
+Add any subset of these keys to the `tclac` climate entry. See the
+[sample configuration](tcl-ac-sample.yaml) for all entities. Offsets count
+from `0xBB` at index 0, not from the start of the payload. Verify the readings
+on your model before using them in automations.
+
+| Key | Frame byte(s) | Interpretation | TAC-09CHSD/TPG11 heating example |
+|---|---|---|---|
+| `indoor_coil_temperature` | 30 | Indoor heat exchanger estimate, `(b * 4 - 200) / 10` °C | 40.8 °C |
+| `indoor_fan_speed` | 34 | Raw speed, scale unknown | 90 |
+| `outdoor_temperature` | 35 | Outdoor air, `b - 20` °C | 2 °C |
+| `outdoor_coil_temperature` | 36 | Outdoor heat exchanger, `b - 20` °C | 0 °C |
+| `discharge_temperature` | 37 | Compressor discharge estimate, `b - 20` °C | 66 °C |
+| `outdoor_fan_speed` | 38 | Raw speed, scale unknown | 83 |
+| `compressor_frequency` | 39 | Hz; raw zero is `unknown` | 30 Hz |
+| `compressor_running` | 39, 46 | Binary sensor: either byte nonzero | On |
+| `outdoor_unit_status` | 40 | Low nibble 0: Idle; A: Heating if bit 6 is set, otherwise Running; other codes: Unknown | Heating (`CA`) |
+| `error_flags` | 41–44 | Four flag bytes as hex, not a complete fault diagnosis | `00 00 00 00` |
+| `supply_voltage` | 45 | Supply voltage in V | 223 V |
+| `supply_current` | 46 | Estimated current, one count per A (unconfirmed) | 2 A |
+| `vertical_louver_status` | 51 | Reported position or swing range | Full swing |
+| `horizontal_louver_status` | 52 | Reported position or swing range | Full swing |
+| `diagnostic_hex` | 34–59 | Raw hex, excluding the checksum | 26 bytes |
+
+Bytes 35, 37 and 45 report `unknown` for a raw zero. A zero in byte 36 can
+mean −20 °C unless all three outdoor temperature bytes are zero, in which
+case the block is treated as missing. The conversion from raw fan readings to
+RPM or percent is unknown.
+
+In the [captured heating frame](tests/test_status.cpp), an independent outdoor
+sensor read 2.9 °C and a Shelly Plus 2PM measured 2.522 A. The current byte is
+reported unscaled. One comparison does not establish rounding or calibration;
+use a power meter for consumption, not the product of these two bytes.
 
 ```yaml
 climate:
@@ -184,24 +219,19 @@ climate:
       name: "TCL AC Compressor Running"
     compressor_frequency:
       name: "TCL AC Compressor Frequency"
+    outdoor_temperature:
+      name: "TCL AC Outdoor Temperature"
+    supply_current:
+      name: "TCL AC Supply Current (estimate)"
     diagnostic_hex:
       name: "TCL AC Diagnostic Hex"
 ```
 
-`compressor_running` is true when status byte 46 is non-zero.
-`compressor_frequency` reports status byte 39 in Hz and publishes `unknown`
-when that byte is zero. `diagnostic_hex` publishes bytes 34 through 59,
-excluding the checksum.
-
-The [sample configuration](tcl-ac-sample.yaml) reports 0 Hz when the compressor
-is known to be off. Its persistent start counter begins at zero and increments
-only on an observed transition from 0 Hz to a positive frequency.
-
-On the TAC-09CHSD/TPG11 the reported room temperature appeared higher than the
-room estimate. `diagnostic_hex` cannot verify this reading: `current_temperature`
-uses frame bytes 17–18. For comparison, capture a full status reply (add
-`debug: {direction: RX}` under `uart:` with DEBUG logging) and take a thermometer
-reading at the indoor unit's air intake at the same time.
+The running sensor is published before frequency so filters see the same
+frame. A positive frequency counts as running even when byte 46 reads zero;
+nonzero byte 46 remains a fallback when frequency is unavailable. The sample
+reports 0 Hz when both bytes are zero. Its persistent counter starts at zero
+and counts only observed 0 Hz → positive transitions, not reboots.
 
 ### Louver select entities
 
@@ -225,11 +255,10 @@ select:
 | `vertical_louver` | `Swing`, `Max up`, `Up`, `Center`, `Down`, `Max down` |
 | `horizontal_louver` | `Swing`, `Max left`, `Left`, `Center`, `Right`, `Max right` |
 
-State is optimistic: the AC status frame does not report vane position, so the
-selects reflect the last commanded value, not a read-back. That value (and the
-two swing-range settings) is persisted to flash and re-applied on the next
-boot — otherwise an ESP reboot would silently reset the vanes to the YAML
-defaults.
+The selects reflect the last command, persisted with the two swing ranges
+across reboots. The optional louver status text sensors are separate readbacks:
+byte 10 selects fixed position (bits 0–2) or swing range (bits 3–5) in bytes
+51 and 52. Unsupported codes report `Unknown` and never overwrite saved settings.
 
 ### Beeper / display switches
 
@@ -278,4 +307,9 @@ the status frame, so it follows changes made with the physical remote.
 
 Protocol reverse engineering and original implementation: [@I-am-nightingale](https://github.com/I-am-nightingale/tclac), [@xaxexa](https://github.com/xaxexa), [@junkfix](https://github.com/junkfix).
 
-The protocol analysis, byte-level decoding of AC state packets, and command frame structure are based entirely on the upstream work.
+@Anaximelis identified the compressor fields on a TAC-12CHSD/HCI in
+[sorz2122/tclac#1](https://github.com/sorz2122/tclac/pull/1). Additional references:
+
+- [kralonur's original TCL module analysis](https://github.com/kralonur/tcl-ac-original-module-esphome/blob/main/docs/REVERSE_ENGINEERING.md) and [AC-hack](https://github.com/adaasch/AC-hack) for temperature packing and louver feedback.
+- [georg90's telemetry measurements](https://github.com/georg90/tclac#telemetrie-sensoren) and [E-t0m's frequency measurements](https://github.com/E-t0m/esphome-local-ac-control#tcl-compressor-frequency-and-estimated-power) for coil, fan and compressor fields.
+- [I-am-nightingale/tclac#30](https://github.com/I-am-nightingale/tclac/issues/30) for the outdoor operating status in byte 40.
