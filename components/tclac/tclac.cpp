@@ -92,7 +92,6 @@ void TclacClimate::dump_config() {
                   static_cast<uint8_t>(this->horizontal_direction_),
                   static_cast<uint8_t>(this->vertical_swing_direction_),
                   static_cast<uint8_t>(this->horizontal_swing_direction_));
-    this->check_uart_settings(9600, 1, uart::UART_CONFIG_PARITY_EVEN, 8);
     LOG_UPDATE_INTERVAL(this);
 }
 

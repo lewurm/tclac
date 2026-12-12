@@ -33,6 +33,10 @@ from . import (
 
 AUTO_LOAD = ["binary_sensor", "climate", "sensor", "text_sensor"]
 DEPENDENCIES = ["climate", "uart"]
+FINAL_VALIDATE_SCHEMA = uart.final_validate_device_schema(
+    "tclac", baud_rate=9600, require_rx=True, require_tx=True,
+    data_bits=8, parity="EVEN", stop_bits=1,
+)
 
 TCLAC_MIN_TEMPERATURE = 16.0
 TCLAC_MAX_TEMPERATURE = 31.0
