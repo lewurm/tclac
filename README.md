@@ -283,6 +283,22 @@ nonzero byte 46 remains a fallback when frequency is unavailable. The sample
 reports 0 Hz when both bytes are zero. Its persistent counter starts at zero
 and counts only observed 0 Hz → positive transitions, not reboots.
 
+### Extended diagnostic replies (experimental)
+
+The 51-byte `0x0A` and `0x09` replies are separate from the normal status
+frames. The optional text sensors `energy_hex` and `extended_status_hex` show
+the respective validated replies. They never update the climate, start counter
+or `diagnostic_hex`. Sensor declarations alone do not send extra queries.
+
+For `0x0A`, `energy_sample` decodes the six packed decimal byte pairs as
+`11 10 9 . 8 21 20` and `report_ticks` returns bytes 22–23 as a little-endian
+integer. No data flag (byte 7 bit 3 clear) means unknown, not zero. Invalid
+BCD also gives an unknown energy value. [AC-hack](https://github.com/adaasch/AC-hack#0x0a-diagnostics-energy)
+observed outdoor kWh and roughly two-minute ticks, but [Pioneer captures](https://github.com/squidpickles/tuya-serial/blob/61e7653/tuya-response.ksy#L120-L158)
+show statistics followed by a clearing acknowledgement. Do **not** sum samples,
+interpret ticks as starts or confirmed runtime, or use these as HA Energy totals.
+`0x09` is kept raw: constant blocks in captures do not establish live sensors.
+
 ### Louver select entities
 
 The optional `select:` platform adds one dropdown entity per axis. Each has a

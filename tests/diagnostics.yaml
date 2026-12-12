@@ -45,3 +45,11 @@ horizontal_louver_status:
   name: TCL AC Horizontal Louver Feedback
 diagnostic_hex:
   name: TCL AC Diagnostic Hex
+energy_hex:
+  name: TCL AC Energy Hex
+extended_status_hex:
+  name: TCL AC Extended Status Hex
+energy_sample:
+  name: TCL AC Energy Sample
+report_ticks:
+  name: TCL AC Report Ticks

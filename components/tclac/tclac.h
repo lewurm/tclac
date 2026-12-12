@@ -92,6 +92,10 @@ class TclacClimate : public climate::Climate, public esphome::uart::UARTDevice, 
         SUB_SENSOR(outdoor_fan_speed)
         SUB_SENSOR(supply_voltage)
         SUB_SENSOR(supply_current)
+        SUB_SENSOR(energy_sample)
+        SUB_SENSOR(report_ticks)
+        SUB_TEXT_SENSOR(energy_hex)
+        SUB_TEXT_SENSOR(extended_status_hex)
         SUB_TEXT_SENSOR(outdoor_unit_status)
         SUB_TEXT_SENSOR(generator_mode)
         SUB_TEXT_SENSOR(error_flags)
@@ -137,6 +141,7 @@ class TclacClimate : public climate::Climate, public esphome::uart::UARTDevice, 
         climate::ClimateSwingModeMask supported_swing_modes_{};
         void control(const climate::ClimateCall &call) override;
         void publish_diagnostics_(const StatusFrame &status);
+        void publish_extended_reply_();
         // Push current state to the optional select / switch entities.
         // Each is a no-op unless its platform is compiled in.
         void publish_louver_selects_();

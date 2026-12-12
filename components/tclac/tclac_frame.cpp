@@ -9,6 +9,7 @@
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 #include "tclac.h"
+#include "tclac_diagnostics.h"
 
 namespace esphome {
 namespace tclac {
@@ -24,15 +25,15 @@ void TclacClimate::loop() {
         ESP_LOGD(TAG, "Sync lost: %02X", dataRX[0]);
         return;
     }
-    dataRX[1] = esphome::uart::UARTDevice::read();
-    dataRX[2] = esphome::uart::UARTDevice::read();
-    dataRX[3] = esphome::uart::UARTDevice::read();
-    dataRX[4] = esphome::uart::UARTDevice::read();
+    if (!esphome::uart::UARTDevice::read_array(dataRX + 1, StatusFrame::HEADER_SIZE - 1)) {
+        ESP_LOGW(TAG, "Header read timeout, dropped");
+        return;
+    }
 
     // Reject unsupported lengths before reading into the fixed RX buffer.
-    const auto total_size = StatusFrame::wire_size(dataRX[4]);
+    const auto total_size = reply_size(dataRX);
     if (total_size == 0 || total_size > sizeof(dataRX)) {
-        ESP_LOGW(TAG, "Bad frame length 0x%02X, dropped", dataRX[4]);
+        ESP_LOGW(TAG, "Unsupported reply command 0x%02X length 0x%02X, dropped", dataRX[3], dataRX[4]);
         return;
     }
 
@@ -46,6 +47,10 @@ void TclacClimate::loop() {
     if (check != dataRX[total_size - 1]) {
         ESP_LOGD(TAG, "Bad checksum: calc=%02X got=%02X", check, dataRX[total_size - 1]);
         return;
+    }
+    if (total_size == DiagnosticFrame::SIZE) {
+        this->publish_extended_reply_();
+        return;  // Never update the climate or compressor from a 09/0A reply.
     }
     if (this->diagnostic_hex_text_sensor_ != nullptr) {
         // Include the header and checksum, but not stale bytes from a longer reply.
@@ -183,6 +188,21 @@ void TclacClimate::publish_diagnostics_(const StatusFrame &status) {
         this->error_flags_text_sensor_->publish_state(
             format_hex_pretty_to(hex, status.error_flags(), StatusFrame::ERROR_FLAGS_SIZE, ' '));
     }
+}
+
+void TclacClimate::publish_extended_reply_() {
+    const bool energy = dataRX[3] == DiagnosticFrame::ENERGY;
+    auto *raw = energy ? this->energy_hex_text_sensor_ : this->extended_status_hex_text_sensor_;
+    if (raw != nullptr) {
+        char hex[format_hex_pretty_size(DiagnosticFrame::SIZE)];
+        raw->publish_state(format_hex_pretty_to(hex, dataRX, DiagnosticFrame::SIZE, ' '));
+    }
+    if (!energy) return;
+    const DiagnosticFrame report(dataRX);
+    if (this->energy_sample_sensor_ != nullptr)
+        this->energy_sample_sensor_->publish_state(report.energy_sample());
+    if (this->report_ticks_sensor_ != nullptr)
+        this->report_ticks_sensor_->publish_state(report.report_ticks());
 }
 
 void TclacClimate::takeControl() {

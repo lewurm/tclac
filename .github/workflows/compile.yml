@@ -9,8 +9,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Test status decoding
-        run: g++ -std=c++17 -Wall -Wextra -Werror tests/test_status.cpp -o /tmp/test_status && /tmp/test_status
+      - name: Test protocol decoding
+        run: |
+          for test in tests/test_*.cpp; do
+            g++ -std=c++17 -Wall -Wextra -Werror "$test" -o /tmp/test_tclac
+            /tmp/test_tclac
+          done
 
   compile:
     runs-on: ubuntu-latest

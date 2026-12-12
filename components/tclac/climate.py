@@ -86,6 +86,13 @@ SENSOR_SCHEMAS = {
     "outdoor_fan_speed": sensor.sensor_schema(
         accuracy_decimals=0, state_class="measurement", icon="mdi:fan", entity_category="diagnostic",
     ),
+    # Unverified interval/aggregate semantics: no energy device or state class.
+    "energy_sample": sensor.sensor_schema(
+        accuracy_decimals=6, icon="mdi:lightning-bolt", entity_category="diagnostic",
+    ),
+    "report_ticks": sensor.sensor_schema(
+        accuracy_decimals=0, icon="mdi:counter", entity_category="diagnostic",
+    ),
     "supply_voltage": sensor.sensor_schema(
         device_class="voltage", unit_of_measurement="V", accuracy_decimals=0,
         state_class="measurement", entity_category="diagnostic",
@@ -104,6 +111,8 @@ TEXT_SENSOR_SCHEMAS = {
     "vertical_louver_status": text_sensor.text_sensor_schema(icon="mdi:swap-vertical", entity_category="diagnostic"),
     "horizontal_louver_status": text_sensor.text_sensor_schema(icon="mdi:swap-horizontal", entity_category="diagnostic"),
     "diagnostic_hex": text_sensor.text_sensor_schema(icon="mdi:chip"),
+    "energy_hex": text_sensor.text_sensor_schema(icon="mdi:chip", entity_category="diagnostic"),
+    "extended_status_hex": text_sensor.text_sensor_schema(icon="mdi:chip", entity_category="diagnostic"),
 }
 
 SUPPORTED_FAN_MODES_OPTIONS = {
